@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using MoonAot.Services;
@@ -17,6 +19,9 @@ public static class MedConcepts
     private static long _cacheAt;
     private static Dictionary<string, List<string>> _synonymIndex = new(StringComparer.OrdinalIgnoreCase);
     private static Dictionary<string, List<string>> _keywordIndex = new(StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, List<string>> _gram1 = new(StringComparer.Ordinal);
+    private static Dictionary<string, List<string>> _gram2 = new(StringComparer.Ordinal);
+    private static Dictionary<string, ConceptLite> _byId = new(StringComparer.Ordinal);
     private static Dictionary<string, int> _hitCounts = new(StringComparer.Ordinal);
     private static long _extrasAt;
     private static readonly char[] KeywordSeps = { '；', ';', '，', ',', '、', '|', '\r', '\n' };
@@ -109,6 +114,30 @@ public static class MedConcepts
             _synonymIndex = syn;
             _keywordIndex = kw;
             _hitCounts = hits;
+            // 名称倒排：2-gram 用于「包含/前缀」候选，单字用于模糊候选，避免全量遍历 + 编辑距离
+            var byId = new Dictionary<string, ConceptLite>(StringComparer.Ordinal);
+            var g1 = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            var g2 = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+            foreach (var c in All())
+            {
+                byId[c.Id] = c;
+                var n = c.NameNorm;
+                for (int i = 0; i < n.Length; i++)
+                {
+                    var ch = n[i].ToString();
+                    if (!g1.TryGetValue(ch, out var l1)) { l1 = new List<string>(); g1[ch] = l1; }
+                    l1.Add(c.Id);
+                    if (i + 1 < n.Length)
+                    {
+                        var g = n.Substring(i, 2);
+                        if (!g2.TryGetValue(g, out var l2)) { l2 = new List<string>(); g2[g] = l2; }
+                        l2.Add(c.Id);
+                    }
+                }
+            }
+            _byId = byId;
+            _gram1 = g1;
+            _gram2 = g2;
             _extrasAt = Environment.TickCount64;
         }
     }
@@ -654,11 +683,58 @@ INSERT OR REPLACE INTO med_templates(id,kind,name,schema_json,content_json,pinne
                     foreach (var id in kv.Value) kwContains.Add(id);
             }
         }
-        var scored = new List<(int Score, int Hits, ConceptLite C)>();
-        foreach (var c in All())
+        // 候选集：名称 2-gram 交集（norm>=2）或单字倒排；模糊再取单字交集。
+        // 这样避免对 8.8 万概念全量计算编辑距离，名称/别名/关键词/模糊都只在候选里打分。
+        var candidates = new HashSet<string>(StringComparer.Ordinal);
+        if (norm.Length == 1)
         {
-            if (types != null && types.Count > 0 && !types.Contains(c.Type, StringComparer.OrdinalIgnoreCase)) continue;
-            if (conceptIds != null && !conceptIds.Contains(c.Id)) continue;
+            if (_gram1.TryGetValue(norm, out var one)) foreach (var id in one) candidates.Add(id);
+        }
+        else if (norm.Length >= 2)
+        {
+            List<string>? smallest = null;
+            var sets = new List<HashSet<string>>();
+            bool miss = false;
+            for (int i = 0; i + 1 < norm.Length; i++)
+            {
+                if (!_gram2.TryGetValue(norm.Substring(i, 2), out var l)) { miss = true; break; }
+                if (smallest == null || l.Count < smallest.Count) smallest = l;
+                sets.Add(new HashSet<string>(l, StringComparer.Ordinal));
+            }
+            if (!miss && smallest != null)
+                foreach (var id in smallest)
+                    if (sets.All(s => s.Contains(id))) candidates.Add(id);
+
+            List<string>? small2 = null;
+            var sets2 = new List<HashSet<string>>();
+            bool miss2 = false;
+            foreach (var ch in norm.Distinct())
+            {
+                if (!_gram1.TryGetValue(ch.ToString(), out var l)) { miss2 = true; break; }
+                if (small2 == null || l.Count < small2.Count) small2 = l;
+                sets2.Add(new HashSet<string>(l, StringComparer.Ordinal));
+            }
+            if (!miss2 && small2 != null)
+                foreach (var id in small2)
+                    if (sets2.All(s => s.Contains(id))) candidates.Add(id);
+        }
+        if (synExact != null) foreach (var id in synExact) candidates.Add(id);
+        if (kwExact != null) foreach (var id in kwExact) candidates.Add(id);
+        foreach (var id in kwPrefix) candidates.Add(id);
+        foreach (var id in kwContains) candidates.Add(id);
+
+        var best = new Dictionary<string, (int Score, int Hits, ConceptLite C)>(StringComparer.Ordinal);
+        void Put(ConceptLite c, int score)
+        {
+            if (score <= 0) return;
+            if (types != null && types.Count > 0 && !types.Contains(c.Type, StringComparer.OrdinalIgnoreCase)) return;
+            if (conceptIds != null && !conceptIds.Contains(c.Id)) return;
+            var hits = _hitCounts.TryGetValue(c.Id, out var hc) ? hc : 0;
+            if (!best.TryGetValue(c.Id, out var cur) || score > cur.Score) best[c.Id] = (score, hits, c);
+        }
+        foreach (var id in candidates)
+        {
+            if (!_byId.TryGetValue(id, out var c)) continue;
             int score = 0;
             if (norm.Length > 0)
             {
@@ -676,16 +752,25 @@ INSERT OR REPLACE INTO med_templates(id,kind,name,schema_json,content_json,pinne
                 else if (kwExact != null && kwExact.Contains(c.Id)) score = 5000;
                 else if (kwPrefix.Contains(c.Id)) score = 3500;
                 else if (kwContains.Contains(c.Id)) score = 2500;
-                else if (py.Length >= 2 && c.Initials == py) score = 1800;
-                else if (py.Length >= 2 && c.Initials.StartsWith(py, StringComparison.OrdinalIgnoreCase)) score = 1500;
-                else if (py.Length >= 3 && c.Pinyin.StartsWith(py, StringComparison.OrdinalIgnoreCase)) score = 1200;
-                else if (py.Length >= 2 && c.Pinyin.Contains(py, StringComparison.OrdinalIgnoreCase)) score = 800;
                 else if (FuzzyNear(norm, c.NameNorm)) score = 400; // 错别字/近形词兜底
             }
-            if (score > 0)
-                scored.Add((score, _hitCounts.TryGetValue(c.Id, out var hc) ? hc : 0, c));
+            Put(c, score);
         }
-        var ordered = scored.OrderByDescending(x => x.Score)
+        // 拼音/首字母与名称无关，仍需全量，但只做轻量的前缀/包含判断
+        if (py.Length >= 2)
+        {
+            foreach (var c in All())
+            {
+                if (best.ContainsKey(c.Id)) continue;
+                int score = 0;
+                if (c.Initials == py) score = 1800;
+                else if (c.Initials.StartsWith(py, StringComparison.OrdinalIgnoreCase)) score = 1500;
+                else if (py.Length >= 3 && c.Pinyin.StartsWith(py, StringComparison.OrdinalIgnoreCase)) score = 1200;
+                else if (c.Pinyin.Contains(py, StringComparison.OrdinalIgnoreCase)) score = 800;
+                Put(c, score);
+            }
+        }
+        var ordered = best.Values.OrderByDescending(x => x.Score)
             .ThenByDescending(x => x.Hits)
             .ThenBy(x => x.C.Name.Length)
             .ThenBy(x => x.C.Id)
@@ -694,6 +779,63 @@ INSERT OR REPLACE INTO med_templates(id,kind,name,schema_json,content_json,pinne
         var items = ordered.Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 300))
             .Select(x => ToDto(x.C)).ToList();
         return (items, total);
+    }
+
+    /// <summary>
+    /// 跨库双链：医保药品 ↔ 药品说明书（data_json._leafletId）、医保 ICD ↔ 同名疾病/症状/检验等概念。
+    /// 写入 med_links 后，概念详情的「相关条目」即可直接跳转。幂等（确定性 id + INSERT OR IGNORE）。
+    /// </summary>
+    public static int BuildCrossLinks()
+    {
+        var db = MedDatabase.Instance;
+        int added = 0;
+        static string LinkId(string a, string b) =>
+            "xl-" + Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(a + "|" + b)))[..16].ToLowerInvariant();
+        lock (db.SyncRoot)
+        {
+            using var cn = db.Open();
+            using var tx = cn.BeginTransaction();
+            using var ins = Cmd(cn, """
+INSERT OR IGNORE INTO med_links(id,src_type,src_id,dst_type,dst_id,kind,weight,note,created_at)
+ VALUES($id,'concept',$s,'concept',$d,'yibao',3,'',$t);
+""");
+            ins.Transaction = tx;
+            void Link(string src, string dst)
+            {
+                if (src.Length == 0 || dst.Length == 0 || src == dst) return;
+                ins.Parameters.Clear();
+                P(ins, "$id", LinkId(src, dst)); P(ins, "$s", src); P(ins, "$d", dst); P(ins, "$t", Now);
+                added += ins.ExecuteNonQuery();
+            }
+
+            var drugLinks = new List<(string Id, string Leaf)>();
+            using (var cmd = Cmd(cn, "SELECT id,data_json FROM med_concepts WHERE type='yibao_drug' AND data_json LIKE '%_leafletId%';"))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read())
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(r.GetString(1));
+                        if (doc.RootElement.TryGetProperty("_leafletId", out var v) && v.ValueKind == JsonValueKind.String)
+                            drugLinks.Add((r.GetString(0), v.GetString() ?? ""));
+                    }
+                    catch { }
+                }
+            foreach (var (id, leaf) in drugLinks) Link(id, leaf);
+
+            var icdLinks = new List<(string A, string B)>();
+            using (var cmd = Cmd(cn, """
+SELECT a.id, b.id FROM med_concepts a JOIN med_concepts b
+  ON a.name_norm = b.name_norm AND a.id <> b.id
+WHERE a.type='yibao_icd' AND b.type IN ('disease','symptom','procedure','guideline','lab','document');
+"""))
+            using (var r = cmd.ExecuteReader())
+                while (r.Read()) icdLinks.Add((r.GetString(0), r.GetString(1)));
+            foreach (var (a, b) in icdLinks) Link(a, b);
+
+            tx.Commit();
+        }
+        return added;
     }
 
     public static MedConceptDto ToDto(ConceptLite c) => new()

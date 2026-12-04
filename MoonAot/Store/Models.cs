@@ -15,6 +15,9 @@ public static class BookFormatEx
     public const string Mobi = "MOBI";
     public const string Azw3 = "AZW3";
     public const string Md = "MD";
+    public const string Fb2 = "FB2";
+    public const string Fbz = "FBZ";
+    public const string Cbz = "CBZ";
 
     public static string NnFormat(string format) => format switch
     {
@@ -22,13 +25,17 @@ public static class BookFormatEx
         Pdf => "PDF",
         Mobi => "MOBI",
         Azw3 => "MOBI",       // AZW3 与 MOBI 共用引擎
+        Fb2 => "FB2",         // foliate-js 原生支持，按文件名后缀判定
+        Fbz => "FBZ",         // .fb2.zip / .fbz
+        Cbz => "CBZ",         // 漫画（zip 内图片）
         Md => "TXT",          // Markdown 按 TXT 渲染
         _ => "TXT"
     };
 
     public static bool IsBookExt(string ext) => ext switch
     {
-        ".txt" or ".epub" or ".pdf" or ".mobi" or ".azw3" or ".md" or ".markdown" => true,
+        ".txt" or ".epub" or ".pdf" or ".mobi" or ".azw3" or ".azw" or ".md" or ".markdown"
+            or ".fb2" or ".fbz" or ".cbz" => true,
         _ => false
     };
 }
@@ -83,6 +90,10 @@ public class ConfigRecord
     public string? PdfLayout { get; set; }
     public string? PdfZoom { get; set; }
     public bool? PdfAutoPage { get; set; }
+    /// <summary>PDF 渲染 DPI（72–300），null 表示按缩放模式自适应。</summary>
+    public int? PdfDpi { get; set; }
+    /// <summary>可重排格式（EPUB/TXT/MD 等）正文字号百分比，60–250。</summary>
+    public int? FontScale { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
     public ConfigRecord Clone() => (ConfigRecord)MemberwiseClone();

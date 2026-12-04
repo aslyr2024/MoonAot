@@ -13,6 +13,8 @@ const SheetViewer = defineAsyncComponent(() => import('./viewer/SheetViewer.vue'
 const SlideViewer = defineAsyncComponent(() => import('./viewer/SlideViewer.vue'))
 const ModelViewer = defineAsyncComponent(() => import('./viewer/ModelViewer.vue'))
 const CadViewer = defineAsyncComponent(() => import('./viewer/CadViewer.vue'))
+const HtmlViewer = defineAsyncComponent(() => import('./viewer/HtmlViewer.vue'))
+const RtfViewer = defineAsyncComponent(() => import('./viewer/RtfViewer.vue'))
 
 const route = useRoute()
 const kind = computed(() => String(route.params.kind || ''))
@@ -27,6 +29,8 @@ const comp = computed(() => {
   if (kind.value === 'slide') return SlideViewer
   if (kind.value === 'model') return ModelViewer
   if (kind.value === 'cad') return CadViewer
+  if (kind.value === 'html') return HtmlViewer
+  if (kind.value === 'rtf') return RtfViewer
   return null
 })
 </script>

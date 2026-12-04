@@ -108,6 +108,8 @@ public sealed class Database
             EnsureColumn(cn, "media_progress", "scale", "REAL NOT NULL DEFAULT 1");
             EnsureColumn(cn, "media_progress", "rotation", "REAL NOT NULL DEFAULT 0");
             EnsureColumn(cn, "macros", "group_name", "TEXT NOT NULL DEFAULT ''");
+            EnsureColumn(cn, "configs", "pdf_dpi", "INTEGER");
+            EnsureColumn(cn, "configs", "font_scale", "INTEGER");
         }
     }
 
@@ -223,6 +225,8 @@ CREATE TABLE IF NOT EXISTS configs (
     pdf_layout TEXT,
     pdf_zoom TEXT,
     pdf_auto_page INTEGER,
+    pdf_dpi INTEGER,
+    font_scale INTEGER,
     updated_at INTEGER NOT NULL
 );
 

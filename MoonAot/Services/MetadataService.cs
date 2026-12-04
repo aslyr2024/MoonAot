@@ -34,6 +34,12 @@ public static class MetadataService
                     if (fast) book.Title = CleanFileNameTitle(Path.GetFileNameWithoutExtension(book.FilePath));
                     else EnrichMarkdown(book);
                     break;
+                case BookFormatEx.Fb2:
+                case BookFormatEx.Fbz:
+                case BookFormatEx.Cbz:
+                    // 二进制/压缩容器，不做文本解析，标题直接用文件名
+                    book.Title = CleanFileNameTitle(Path.GetFileNameWithoutExtension(book.FilePath));
+                    break;
                 default:
                     if (fast) book.Title = CleanFileNameTitle(Path.GetFileNameWithoutExtension(book.FilePath));
                     else EnrichTxt(book);

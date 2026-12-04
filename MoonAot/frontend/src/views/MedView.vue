@@ -40,6 +40,8 @@ const activeTypes = ref<string[]>([])
 const activeBooks = ref<string[]>([])
 const fullText = ref(false)
 const showBookFilter = ref(false)
+const navStack = ref<{ kind: 'concept' | 'chapter' | 'leaflet'; id: string; label: string }[]>([])
+let navRestoring = false
 const activeTag = ref('')
 const suggest = ref<MedConcept[]>([])
 const report = ref<MedReport | null>(null)
@@ -305,7 +307,30 @@ function onTermClick(e: MouseEvent) {
   }
 }
 
+/** 跳转历史：概念 / 章节 / 说明书之间可回退，Alt+← 或点「返回」。 */
+function navPush() {
+  const cur = concept.value
+    ? { kind: (concept.value.type === 'leaflet' ? 'leaflet' : 'concept') as 'concept' | 'leaflet', id: concept.value.id, label: concept.value.name }
+    : chapter.value ? { kind: 'chapter' as const, id: chapter.value.chapterId, label: chapter.value.title } : null
+  if (!cur) return
+  const top = navStack.value[navStack.value.length - 1]
+  if (top && top.kind === cur.kind && top.id === cur.id) return
+  navStack.value.push(cur)
+  if (navStack.value.length > 30) navStack.value.shift()
+}
+
+async function navBack() {
+  const prev = navStack.value.pop()
+  if (!prev) return
+  navRestoring = true
+  try {
+    if (prev.kind === 'chapter') await goChapter(prev.id)
+    else await openConcept(prev.id)
+  } finally { navRestoring = false }
+}
+
 async function openConcept(id: string) {
+  if (!navRestoring) navPush()
   conceptLoading.value = true
   try { concept.value = await med.concept(id) }
   catch (e: any) { toast(e?.message || '概念加载失败') }
@@ -324,6 +349,7 @@ function openCard(c: MedConcept) {
 }
 
 async function openLeaflet(c: MedConcept) {
+  if (!navRestoring) navPush()
   try { leafletConcept.value = await med.concept(c.id) }
   catch { leafletConcept.value = c }
 }
@@ -440,6 +466,7 @@ function scrollToP(p: number) {
 
 async function goChapter(id: string) {
   if (!id) return
+  if (!navRestoring) navPush()
   skipRouteChapter = id
   await loadChapter(id, '', keyword.value, 0)
   const query: Record<string, string> = { view: 'read', chapter: id }
@@ -776,6 +803,7 @@ function selectAllBooks() {
 }
 function onKey(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchInput.value?.focus() }
+  if (e.altKey && e.key === 'ArrowLeft' && navStack.value.length) { e.preventDefault(); void navBack() }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
     e.preventDefault()
     if (concept.value) favorite('concept', concept.value.id, concept.value.name)
@@ -1026,6 +1054,7 @@ onBeforeUnmount(() => {
               </div>
               <div class="med-side-sec" v-if="concept">
                 <div class="med-sec-head"><span>概念详情</span><button @click="concept = null">×</button></div>
+                <button v-if="navStack.length" class="med-nav-back" @click="navBack">← 返回 {{ navStack[navStack.length - 1].label }}</button>
                 <MedCard :concept="concept" compact :q="q" :favorited="isFav('concept', concept!.id)" @search="doSearch"
                          @favorite="favorite('concept', concept!.id, concept!.name)" @graph="showGraph" @open-hit="openHit"
                          @open-term="openConcept" @open="openConcept(concept!.id)" />
@@ -1115,6 +1144,9 @@ onBeforeUnmount(() => {
       <aside class="med-right">
         <section>
           <div class="med-sec-head"><span>概念详情</span><button v-if="concept" @click="showConceptWide = true" title="放大详情">放大</button></div>
+          <button v-if="navStack.length" class="med-nav-back" @click="navBack" :title="`返回：${navStack[navStack.length - 1].label}（Alt+←）`">
+            ← 返回 {{ navStack[navStack.length - 1].label }}
+          </button>
           <div v-if="conceptLoading" class="med-hint">正在加载…</div>
           <MedCard v-else-if="concept" :concept="concept" :q="q" :favorited="isFav('concept', concept.id)"
                    @search="doSearch" @favorite="favorite('concept', concept.id, concept.name)"
@@ -1657,6 +1689,10 @@ onBeforeUnmount(() => {
 /* 全文搜索勾选 */
 .med-fulltext { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; cursor: pointer; user-select: none; }
 .med-fulltext input { accent-color: var(--accent); cursor: pointer; }
+
+/* 跳转历史返回 */
+.med-nav-back { display: block; width: 100%; margin: 6px 0 2px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text-2); border-radius: 8px; padding: 6px 10px; font-size: 11.5px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
+.med-nav-back:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 
 /* 原文段落：书籍多选筛选 */
 .med-book-filter { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }

@@ -633,6 +633,7 @@ public sealed partial class MoonServer
                 case "audio": HandleAudio(ctx, seg, query); return;
                 case "lyrics": HandleLyricsApi(ctx, query); return;
                 case "zip": HandleZipApi(ctx, seg, req, query); return;
+                case "html": HandleHtmlApi(ctx, seg, req, query); return;
                 case "defaultcover":
                     if (req.HttpMethod == "POST") { HandleDefaultCover(ctx, req); return; }
                     var dc = LibraryService.Instance.DefaultCoverPath();
@@ -991,7 +992,7 @@ public sealed partial class MoonServer
 #pragma warning restore IL3000
         return new AppInfoDto
         {
-            Version = "1.3.6",
+            Version = "1.3.8",
             DataDir = DbStore.Instance.DataDir,
             BaseUrl = BaseUrl,
             BookCount = DbStore.Instance.Count,
@@ -1231,7 +1232,10 @@ public sealed partial class MoonServer
             sb.Append("{\"bookId\":").Append(JsonStr(id))
               .Append(",\"pdfLayout\":").Append(JsonStr(prefs?.PdfLayout))
               .Append(",\"pdfZoom\":").Append(JsonStr(prefs?.PdfZoom))
-              .Append(",\"pdfAutoPage\":").Append(prefs?.PdfAutoPage == true ? "true" : "false").Append('}');
+              .Append(",\"pdfAutoPage\":").Append(prefs?.PdfAutoPage == true ? "true" : "false")
+              .Append(",\"pdfDpi\":").Append(prefs?.PdfDpi == null ? "null" : prefs.PdfDpi.Value.ToString())
+              .Append(",\"fontScale\":").Append(prefs?.FontScale == null ? "null" : prefs.FontScale.Value.ToString())
+              .Append('}');
             SendJsonString(ctx, 200, sb.ToString());
             return;
         }
@@ -1248,6 +1252,10 @@ public sealed partial class MoonServer
         if (zoom != null) cfg.PdfZoom = zoom;
         if (r.TryGetProperty("pdfAutoPage", out var ap) && ap.ValueKind is JsonValueKind.True or JsonValueKind.False)
             cfg.PdfAutoPage = ap.GetBoolean();
+        if (r.TryGetProperty("pdfDpi", out var dp) && dp.ValueKind == JsonValueKind.Number)
+            cfg.PdfDpi = Math.Clamp((int)dp.GetDouble(), 36, 600);
+        if (r.TryGetProperty("fontScale", out var fs) && fs.ValueKind == JsonValueKind.Number)
+            cfg.FontScale = Math.Clamp((int)fs.GetDouble(), 50, 300);
         cfg.UpdatedAt = DateTime.Now;
         DbStore.Instance.PutConfig(cfg);
         // 同步写一份全局记录（保留其它字段），让新书/重开都继承本次设置
@@ -1255,6 +1263,8 @@ public sealed partial class MoonServer
         g.PdfLayout = cfg.PdfLayout;
         g.PdfZoom = cfg.PdfZoom;
         g.PdfAutoPage = cfg.PdfAutoPage;
+        g.PdfDpi = cfg.PdfDpi;
+        g.FontScale = cfg.FontScale;
         g.UpdatedAt = DateTime.Now;
         DbStore.Instance.PutConfig(g);
         SendJson(ctx, 200, new OkDto { Ok = true });
@@ -1980,8 +1990,51 @@ public sealed partial class MoonServer
         SendJson(ctx, 200, dto);
     }
 
-    private void HandleZipApi(HttpListenerContext ctx, string[] seg, HttpListenerRequest req, string query)
+    /// <summary>
+    /// 本地 HTML 预览：返回重写过相对资源的 HTML（指向 /api/html/asset），资源限制在 HTML 所在目录内。
+    /// 前端用 iframe sandbox="allow-scripts" 渲染：脚本可运行，但拿不到宿主同源凭据，访问不到 /api/*。
+    /// </summary>
+    private void HandleHtmlApi(HttpListenerContext ctx, string[] seg, HttpListenerRequest req, string query)
     {
+        var path = QueryValue(query, "path");
+        if (string.IsNullOrEmpty(path) || !File.Exists(path)) { SendText(ctx, 404, "html not found"); return; }
+        var baseDir = Path.GetDirectoryName(Path.GetFullPath(path)) ?? "";
+        var action = seg.Length > 1 ? seg[1] : "";
+        if (action == "raw")
+        {
+            // 原始字节（RTF 等需要按字节交给前端解析库的格式）
+            ServeFile(ctx, path, "no-cache");
+            return;
+        }
+        if (action == "asset")
+        {
+            var rel = QueryValue(query, "rel");
+            if (string.IsNullOrEmpty(rel)) { SendText(ctx, 400, "rel required"); return; }
+            var full = Path.GetFullPath(Path.Combine(baseDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!full.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+            { SendText(ctx, 404, "asset not found"); return; }
+            ServeFile(ctx, full, "no-cache");
+            return;
+        }
+        string html;
+        try { html = TextCodec.ReadTxt(path); }
+        catch (Exception ex) { SendText(ctx, 500, ex.Message); return; }
+        var assetBase = "/api/html/asset?path=" + Uri.EscapeDataString(path) + "&rel=";
+        html = System.Text.RegularExpressions.Regex.Replace(
+            html,
+            "(?i)(src|href)\\s*=\\s*([\"'])(?!https?:|data:|blob:|//|#|/)([^\"']+)\\2",
+            m => m.Groups[1].Value + "=" + m.Groups[2].Value + assetBase + Uri.EscapeDataString(m.Groups[3].Value) + m.Groups[2].Value);
+        var bytes = Encoding.UTF8.GetBytes(html);
+        ctx.Response.StatusCode = 200;
+        ctx.Response.ContentType = "text/html; charset=utf-8";
+        ctx.Response.Headers["Cache-Control"] = "no-cache";
+        ctx.Response.Headers["Access-Control-Allow-Origin"] = "*";
+        ctx.Response.ContentLength64 = bytes.Length;
+        ctx.Response.OutputStream.Write(bytes, 0, bytes.Length);
+        ctx.Response.OutputStream.Close();
+    }
+
+    private void HandleZipApi(HttpListenerContext ctx, string[] seg, HttpListenerRequest req, string query)    {
         var action = seg.Length > 1 ? seg[1] : "";
         if (action == "list" && req.HttpMethod == "GET")
         {

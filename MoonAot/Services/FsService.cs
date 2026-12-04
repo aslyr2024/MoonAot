@@ -23,6 +23,10 @@ public static class FileKinds
     public static readonly HashSet<string> Archive = new(StringComparer.OrdinalIgnoreCase)
     { ".zip", ".cbz" };
 
+    /// <summary>网页可直接渲染的格式：用内置 HTML 预览器打开。</summary>
+    public static readonly HashSet<string> Html = new(StringComparer.OrdinalIgnoreCase)
+    { ".html", ".htm", ".xhtml" };
+
     public static readonly HashSet<string> Book = new(StringComparer.OrdinalIgnoreCase)
     { ".txt", ".epub", ".pdf", ".mobi", ".azw3", ".md", ".markdown" };
 
@@ -34,7 +38,11 @@ public static class FileKinds
         ".sh", ".bash", ".bat", ".cmd", ".ps1", ".java", ".kt", ".kts", ".c", ".h", ".cpp", ".hpp",
         ".cc", ".go", ".rs", ".php", ".rb", ".lua", ".r", ".dart", ".swift", ".asm", ".log", ".env",
         ".props", ".csproj", ".sln", ".gradle", ".editorconfig", ".gitignore",
+        ".srt", ".ass", ".ssa", ".vtt", ".ipynb", ".nfo", ".cue", ".m3u", ".pls",
     };
+
+    /// <summary>RTF：用 vendor 里的 rtf.js 渲染成 HTML。</summary>
+    public static readonly HashSet<string> Rtf = new(StringComparer.OrdinalIgnoreCase) { ".rtf" };
 
     public static readonly HashSet<string> Doc = new(StringComparer.OrdinalIgnoreCase) { ".docx" };
     public static readonly HashSet<string> Sheet = new(StringComparer.OrdinalIgnoreCase) { ".xlsx", ".xls", ".csv" };
@@ -52,6 +60,8 @@ public static class FileKinds
         if (Video.Contains(ext)) return "video";
         if (Image.Contains(ext)) return "image";
         if (Archive.Contains(ext)) return "zip";
+        if (Html.Contains(ext)) return "html";
+        if (Rtf.Contains(ext)) return "rtf";
         if (Zim.Contains(ext)) return "zim";
         if (Code.Contains(ext)) return "code";
         if (Doc.Contains(ext)) return "doc";

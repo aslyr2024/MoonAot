@@ -251,8 +251,11 @@ public sealed class LibraryService
     {
         ".epub" => BookFormatEx.Epub,
         ".pdf" => BookFormatEx.Pdf,
-        ".mobi" => BookFormatEx.Mobi,
+        ".mobi" or ".azw" => BookFormatEx.Mobi,
         ".azw3" => BookFormatEx.Azw3,
+        ".fb2" => BookFormatEx.Fb2,
+        ".fbz" => BookFormatEx.Fbz,
+        ".cbz" => BookFormatEx.Cbz,
         ".md" or ".markdown" => BookFormatEx.Md,
         _ => BookFormatEx.Txt,
     };

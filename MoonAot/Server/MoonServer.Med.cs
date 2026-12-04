@@ -268,6 +268,11 @@ public sealed partial class MoonServer
                     SendJsonString(ctx, 200, MedJson.S(MedImport.Reindex())); return;
                 case "relink":
                     SendJsonString(ctx, 200, MedJson.S(MedRelink.Run())); return;
+                case "crosslinks":
+                    {
+                        var n = MedConcepts.BuildCrossLinks();
+                        SendJsonString(ctx, 200, "{\"ok\":true,\"added\":" + n + "}"); return;
+                    }
                 case "dictionary":
                     {
                         using var body = ReadJson(req);

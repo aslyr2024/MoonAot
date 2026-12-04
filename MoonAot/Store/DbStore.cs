@@ -955,7 +955,7 @@ WHERE id = $id;
         {
             using var cn = Database.Instance.Open();
             using var cmd = Cmd(cn, """
-SELECT book_id,config_json,progress,location,view_settings,pdf_layout,pdf_zoom,pdf_auto_page,updated_at
+SELECT book_id,config_json,progress,location,view_settings,pdf_layout,pdf_zoom,pdf_auto_page,pdf_dpi,font_scale,updated_at
 FROM configs WHERE book_id=$id;
 """);
             P(cmd, "$id", bookId);
@@ -971,7 +971,9 @@ FROM configs WHERE book_id=$id;
                 PdfLayout = Str(r, 5),
                 PdfZoom = Str(r, 6),
                 PdfAutoPage = r.IsDBNull(7) ? null : r.GetInt64(7) != 0,
-                UpdatedAt = FromMs(Lng(r, 8)),
+                PdfDpi = r.IsDBNull(8) ? null : (int)r.GetInt64(8),
+                FontScale = r.IsDBNull(9) ? null : (int)r.GetInt64(9),
+                UpdatedAt = FromMs(Lng(r, 10)),
             };
         }
     }
@@ -1041,8 +1043,8 @@ FROM configs WHERE book_id=$id;
             oldHash = get.ExecuteScalar() as string;
         }
         using (var cmd = Cmd(cn, """
-INSERT INTO configs(book_id,config_json,config_hash,progress,location,view_settings,pdf_layout,pdf_zoom,pdf_auto_page,updated_at)
-VALUES($id,$json,$hash,$progress,$location,$view,$layout,$zoom,$auto,$updated)
+INSERT INTO configs(book_id,config_json,config_hash,progress,location,view_settings,pdf_layout,pdf_zoom,pdf_auto_page,pdf_dpi,font_scale,updated_at)
+VALUES($id,$json,$hash,$progress,$location,$view,$layout,$zoom,$auto,$dpi,$font,$updated)
 ON CONFLICT(book_id) DO UPDATE SET
   config_json = COALESCE(excluded.config_json, configs.config_json),
   config_hash = COALESCE(excluded.config_hash, configs.config_hash),
@@ -1052,6 +1054,8 @@ ON CONFLICT(book_id) DO UPDATE SET
   pdf_layout = COALESCE(excluded.pdf_layout, configs.pdf_layout),
   pdf_zoom = COALESCE(excluded.pdf_zoom, configs.pdf_zoom),
   pdf_auto_page = COALESCE(excluded.pdf_auto_page, configs.pdf_auto_page),
+  pdf_dpi = COALESCE(excluded.pdf_dpi, configs.pdf_dpi),
+  font_scale = COALESCE(excluded.font_scale, configs.font_scale),
   updated_at = excluded.updated_at;
 """, tx))
         {
@@ -1064,6 +1068,8 @@ ON CONFLICT(book_id) DO UPDATE SET
             P(cmd, "$layout", cfg.PdfLayout);
             P(cmd, "$zoom", cfg.PdfZoom);
             P(cmd, "$auto", cfg.PdfAutoPage == null ? null : (cfg.PdfAutoPage.Value ? 1 : 0));
+            P(cmd, "$dpi", cfg.PdfDpi);
+            P(cmd, "$font", cfg.FontScale);
             P(cmd, "$updated", Ms(cfg.UpdatedAt));
             cmd.ExecuteNonQuery();
         }

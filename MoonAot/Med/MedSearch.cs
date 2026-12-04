@@ -70,7 +70,37 @@ public static class MedSearch
         return f;
     }
 
-    public static void Invalidate() { lock (Gate) { _loaded = false; } }
+    public static void Invalidate() { lock (Gate) { _loaded = false; _cache.Clear(); } }
+
+    private static readonly Dictionary<string, (long At, MedSearchResultDto R)> _cache = new(StringComparer.Ordinal);
+    private const int CacheTtlMs = 60_000;
+    private const int CacheMax = 96;
+
+    private static string CacheKey(MedSearchDsl d) =>
+        string.Join('|', d.Q?.Trim() ?? "", d.Mode, d.Sort, d.Limit, d.Offset, d.FullText,
+            string.Join(',', d.Scope), string.Join(',', d.Types), string.Join(',', d.Books), string.Join(',', d.Tags));
+
+    /// <summary>带结果缓存（60s / 96 条）的检索入口：翻页与重复查询直接命中，避免重跑 FTS + 短词层全量扫描。</summary>
+    public static MedSearchResultDto Search(MedSearchDsl dsl)
+    {
+        var key = CacheKey(dsl);
+        lock (Gate)
+        {
+            if (_cache.TryGetValue(key, out var hit) && Environment.TickCount64 - hit.At < CacheTtlMs) return hit.R;
+        }
+        var r = SearchCore(dsl);
+        lock (Gate)
+        {
+            if (_cache.Count >= CacheMax)
+            {
+                var stale = _cache.Where(kv => Environment.TickCount64 - kv.Value.At >= CacheTtlMs).Select(kv => kv.Key).ToList();
+                foreach (var k in stale) _cache.Remove(k);
+                if (_cache.Count >= CacheMax) _cache.Clear();
+            }
+            _cache[key] = (Environment.TickCount64, r);
+        }
+        return r;
+    }
 
     private static List<Snap> Snapshot()
     {
@@ -98,7 +128,7 @@ ORDER BY b.added_at,c.ord,k.ord;
         }
     }
 
-    public static MedSearchResultDto Search(MedSearchDsl dsl)
+    private static MedSearchResultDto SearchCore(MedSearchDsl dsl)
     {
         var sw = Stopwatch.StartNew();
         var q = (dsl.Q ?? "").Trim();

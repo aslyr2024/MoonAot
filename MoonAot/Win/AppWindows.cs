@@ -229,7 +229,7 @@ public static class AppWindows
                 }
                 return;
             }
-            if (kind is "code" or "doc" or "sheet" or "slide" or "model" or "cad")
+            if (kind is "code" or "doc" or "sheet" or "slide" or "model" or "cad" or "html" or "rtf")
             {
                 OpenViewer(kind, path);
                 return;
