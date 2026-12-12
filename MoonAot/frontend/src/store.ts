@@ -98,13 +98,19 @@ export const state = reactive({
 /** 外部（阅读器进度/导入完成）导致书库变化时递增。 */
 export const libraryTick = ref(0)
 let refreshTimer: ReturnType<typeof setTimeout> | null = null
+let lastFacetsAt = 0
 
 export function scheduleLibraryRefresh(delay = 350) {
   if (refreshTimer) clearTimeout(refreshTimer)
   refreshTimer = setTimeout(() => {
     refreshTimer = null
     libraryTick.value++
-    loadFacets().catch(() => { })
+    // 聚合筛选数据较重（11 万本 GROUP BY + 239KB 响应），10 秒内最多拉一次
+    const now = Date.now()
+    if (now - lastFacetsAt >= 10_000) {
+      lastFacetsAt = now
+      loadFacets().catch(() => { })
+    }
   }, delay)
 }
 

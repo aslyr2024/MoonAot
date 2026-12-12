@@ -64,6 +64,10 @@ const inflight = new Map<number, Promise<void>>()
 let generation = 0
 let activeSig = ''
 let loadedOnce = false
+/** 最近一次可见区间（由 VirtualGrid 的 ensure 回调写入），刷新时只重载这些页。 */
+let lastEnsure = { start: 0, end: 0 }
+let lastFacetsAt = 0
+let pendingTick = false
 
 const importPop = ref(false)
 const filterPop = ref(false)
@@ -194,6 +198,7 @@ function loadPage(page: number, force = false): Promise<void> {
 
 function ensure(start: number, end: number) {
   if (!total.value && !loading.value) return
+  lastEnsure = { start, end }
   const p0 = Math.floor(start / PAGE)
   const p1 = Math.floor(Math.max(start, end - 1) / PAGE)
   for (let p = p0; p <= p1; p++) void loadPage(p)
@@ -210,14 +215,27 @@ function reset() {
   inflight.clear()
   gridRef.value?.scrollToTop()
   void loadPage(0, true).then(() => restoreLastOpened())
+  loadFacetsThrottled(true)
+}
+
+/** 聚合筛选数据较重（11 万本 GROUP BY + 239KB 响应），10 秒内最多拉一次。 */
+function loadFacetsThrottled(force = false) {
+  const now = Date.now()
+  if (!force && now - lastFacetsAt < 10_000) return
+  lastFacetsAt = now
   void loadFacets()
 }
 
 async function refreshVisible() {
-  const pages = [...loadedPages].sort((a, b) => a - b)
-  if (!pages.length) { reset(); return }
-  for (const p of pages) await loadPage(p, true)
-  void loadFacets()
+  if (!loadedPages.size) { reset(); return }
+  // 只重载当前可见页（±1）并并行请求；不再串行重载所有已加载页（滚过几十页时会卡住）。
+  const p0 = Math.floor(lastEnsure.start / PAGE)
+  const p1 = Math.floor(Math.max(lastEnsure.start, lastEnsure.end - 1) / PAGE)
+  const targets: number[] = []
+  for (let p = Math.max(0, p0 - 1); p <= p1 + 1; p++) if (loadedPages.has(p)) targets.push(p)
+  if (!targets.length) targets.push(0)
+  await Promise.all(targets.map(p => loadPage(p, true)))
+  loadFacetsThrottled()
 }
 
 const resetSoon = debounce(() => reset(), 260)
@@ -238,7 +256,10 @@ function saveShelfQuery() {
 const saveShelfQuerySoon = debounce(saveShelfQuery, 400)
 watch([q, filter, format, author, folder], () => saveShelfQuerySoon())
 
-watch(() => libraryTick.value, () => { if (route.name === 'shelf') void refreshVisible() })
+watch(() => libraryTick.value, () => {
+  if (route.name === 'shelf') void refreshVisible()
+  else pendingTick = true
+})
 
 function openItem(item: LibraryItem) {
   if (item.missing) {
@@ -491,7 +512,9 @@ onMounted(() => {
 })
 
 onActivated(() => {
-  if (!loadedOnce) { loadedOnce = true; reset() }
+  if (!loadedOnce) { loadedOnce = true; reset(); return }
+  // 切走期间书库有变化：只补刷可见页，不整架重载
+  if (pendingTick) { pendingTick = false; void refreshVisible() }
 })
 
 onBeforeUnmount(() => {
