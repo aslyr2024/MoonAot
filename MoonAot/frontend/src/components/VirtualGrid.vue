@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue'
 import type { LibraryItem } from '../types'
 import BookCard from './BookCard.vue'
 
@@ -68,11 +68,17 @@ function emitEnsure() {
 }
 
 let raf = 0
+/** keep-alive detach 期间 scrollTop 会被浏览器归零；挂起期间忽略滚动事件，激活时恢复。 */
+let suspended = false
+let savedTop = 0
 function onScroll() {
   if (raf) return
   raf = requestAnimationFrame(() => {
     raf = 0
-    scrollTop.value = scroller.value?.scrollTop ?? 0
+    if (suspended) return
+    const top = scroller.value?.scrollTop ?? 0
+    scrollTop.value = top
+    if (top > 0) savedTop = top
   })
 }
 
@@ -81,14 +87,30 @@ onMounted(() => {
   const el = scroller.value
   if (!el) return
   const measure = () => {
-    width.value = el.clientWidth
-    viewportHeight.value = el.clientHeight
+    const w = el.clientWidth
+    const h = el.clientHeight
+    // keep-alive detach 时尺寸为 0：不要清空 width/viewportHeight，否则 visibleRows 变空、
+    // 所有卡片被销毁，切回时要整屏重建并重新加载封面。
+    if (w <= 0 || h <= 0) return
+    width.value = w
+    viewportHeight.value = h
   }
   measure()
   ro = new ResizeObserver(measure)
   ro.observe(el)
   nextTick(emitEnsure)
 })
+
+onActivated(() => {
+  suspended = false
+  if (savedTop > 0 && scroller.value) {
+    scroller.value.scrollTop = savedTop
+    scrollTop.value = savedTop
+  }
+  nextTick(emitEnsure)
+})
+
+onDeactivated(() => { suspended = true })
 
 onBeforeUnmount(() => {
   ro?.disconnect()
@@ -104,6 +126,7 @@ defineExpose({
   scrollToTop() {
     if (scroller.value) scroller.value.scrollTop = 0
     scrollTop.value = 0
+    savedTop = 0
   },
   /** 滚动到指定条目（0 基序号），供「定位到上次打开的书」使用。 */
   scrollToIndex(index: number) {
@@ -111,7 +134,10 @@ defineExpose({
     const top = Math.max(0, row * rowHeight.value - rowHeight.value * 0.35)
     if (scroller.value) scroller.value.scrollTop = top
     scrollTop.value = top
+    savedTop = top
   },
+  /** 当前滚动位置（keep-alive detach 后浏览器会归零，这里保存的是最后有效值）。 */
+  getScrollTop() { return savedTop },
   el: scroller,
 })
 </script>
