@@ -8,7 +8,7 @@ import { api } from '../api'
 import { formatKind, hashHue, isCoverCapable, percent } from '../utils'
 import { toastError } from '../ui'
 
-const props = defineProps<{ item: LibraryItem; width: number }>()
+const props = defineProps<{ item: LibraryItem; width: number; highlight?: boolean }>()
 const emit = defineEmits<{
   open: [item: LibraryItem]
   menu: [item: LibraryItem, event: MouseEvent]
@@ -50,6 +50,8 @@ async function toggleFavorite(ev: Event) {
 <template>
   <article
     class="book-card"
+    :class="{ 'locate-flash': highlight }"
+    :data-hash="item.hash"
     :style="{ width: width + 'px' }"
     @click="emit('open', item)"
     @contextmenu.prevent="emit('menu', item, $event)"

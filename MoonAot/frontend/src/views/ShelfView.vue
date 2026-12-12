@@ -1,7 +1,7 @@
 <script setup lang="ts">
 defineOptions({ name: 'ShelfView' })
 
-import { computed, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Copy, Dices, FolderOpen, Heart, ImagePlus,
@@ -111,6 +111,25 @@ const folderOptions = computed(() => (facets.value?.folders ?? []).map(f => ({
   label: basename(f.name) + `（${f.count}）`, value: f.name,
 })))
 const hasFilters = computed(() => !!q.value || filter.value !== 'all' || format.value !== 'all' || !!author.value || !!folder.value)
+
+/** 上次打开的书：书架首次加载后自动跳到它所在位置并高亮（只试一次，且不覆盖用户筛选）。 */
+const locateId = ref('')
+let locateTried = false
+async function restoreLastOpened() {
+  if (locateTried) return
+  locateTried = true
+  try {
+    const id = state.settings?.lastOpenedBook
+    if (!id || hasFilters.value) return
+    const res = await api.libraryLocate(id, params(0, PAGE, false))
+    if (!res || res.offset < 0) return
+    await loadPage(Math.floor(res.offset / PAGE), true)
+    await nextTick()
+    gridRef.value?.scrollToIndex(res.offset)
+    locateId.value = id
+    setTimeout(() => { if (locateId.value === id) locateId.value = '' }, 2800)
+  } catch { /* 定位失败不打扰用户 */ }
+}
 const subtitle = computed(() => {
   const f = facets.value
   if (!f) return `${total.value} 本`
@@ -190,7 +209,7 @@ function reset() {
   loadedPages.clear()
   inflight.clear()
   gridRef.value?.scrollToTop()
-  void loadPage(0, true)
+  void loadPage(0, true).then(() => restoreLastOpened())
   void loadFacets()
 }
 
@@ -581,6 +600,7 @@ onBeforeUnmount(() => {
         :loading="loading"
         :item-width="itemWidth"
         :ensure="ensure"
+        :highlight="locateId"
         @open="openItem"
         @menu="openMenu"
         @favorite="onItemFavorite"

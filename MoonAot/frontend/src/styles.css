@@ -334,6 +334,16 @@ a { color: var(--accent); text-decoration: none; }
 
 .book-card { position: relative; cursor: pointer; transition: transform 0.22s cubic-bezier(0.2, 0.7, 0.3, 1); }
 .book-card:hover { transform: translateY(-4px); }
+/* 书架自动定位到上次打开的书：脉冲高亮 2.6s 后淡出 */
+.book-card.locate-flash { animation: shelf-locate 2.6s ease-out 1; z-index: 2; }
+.book-card.locate-flash .cover { box-shadow: 0 0 0 2px var(--accent-2), 0 18px 40px rgba(0, 0, 0, 0.5); }
+@keyframes shelf-locate {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(88, 166, 255, 0.65); }
+  18% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(88, 166, 255, 0); }
+  36% { transform: scale(1); box-shadow: 0 0 0 0 rgba(88, 166, 255, 0.45); }
+  54% { transform: scale(1.04); box-shadow: 0 0 0 10px rgba(88, 166, 255, 0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(88, 166, 255, 0); }
+}
 .cover {
   position: relative; width: 100%; border-radius: 12px; overflow: hidden;
   background: var(--cover-bg);

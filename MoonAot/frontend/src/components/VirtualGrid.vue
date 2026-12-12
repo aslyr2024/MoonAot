@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{
   gap?: number
   metaHeight?: number
   ensure: (start: number, end: number) => void
+  highlight?: string
 }>(), { gap: 22, metaHeight: 78 })
 
 const emit = defineEmits<{
@@ -104,6 +105,13 @@ defineExpose({
     if (scroller.value) scroller.value.scrollTop = 0
     scrollTop.value = 0
   },
+  /** 滚动到指定条目（0 基序号），供「定位到上次打开的书」使用。 */
+  scrollToIndex(index: number) {
+    const row = Math.floor(Math.max(0, index) / Math.max(1, cols.value))
+    const top = Math.max(0, row * rowHeight.value - rowHeight.value * 0.35)
+    if (scroller.value) scroller.value.scrollTop = top
+    scrollTop.value = top
+  },
   el: scroller,
 })
 </script>
@@ -130,6 +138,7 @@ defineExpose({
             v-if="items[idx]"
             :item="items[idx]!"
             :width="cellWidth"
+            :highlight="!!highlight && items[idx]!.hash === highlight"
             @open="emit('open', $event)"
             @menu="(item, ev) => emit('menu', item, ev)"
             @favorite="emit('favorite', $event)"

@@ -1,6 +1,8 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
+using MoonAot.Services;
 using MoonAot.TinySearch.Storage;
 
 namespace MoonAot.TinySearch.Search;
@@ -317,11 +319,36 @@ public sealed class SearchService
 
     // ---------- 匹配器 ----------
 
-    /// <summary>名称匹配：无通配符=子串；含 * ? = 完整通配匹配。</summary>
+    /// <summary>名称匹配：无通配符=子串；含 * ? = 完整通配匹配。纯字母查询额外支持简拼（amxl→阿莫西林胶囊）。</summary>
     private static Func<long, EntryRecord, EntryStore, bool> MakeNameMatch(string value)
     {
         var m = MakeWildcard(value);
+        if (!value.Contains('*') && !value.Contains('?') && Pinyin.IsAsciiLetters(value))
+        {
+            var needle = value.ToLowerInvariant();
+            // 只有含中文的名称才可能命中简拼，先做一次廉价判定，避免对 270 万条全量算首字母
+            return (_, rec, _) => m(rec.Name)
+                                   || (HasCjk(rec.Name) && InitialsOf(rec.Name).Contains(needle, StringComparison.Ordinal));
+        }
         return (_, rec, _) => m(rec.Name);
+    }
+
+    private static bool HasCjk(string s)
+    {
+        foreach (var ch in s)
+            if (ch is >= '\u4e00' and <= '\u9fff') return true;
+        return false;
+    }
+
+    private static readonly ConcurrentDictionary<string, string> InitialsCache = new(StringComparer.Ordinal);
+
+    private static string InitialsOf(string name)
+    {
+        if (InitialsCache.TryGetValue(name, out var v)) return v;
+        if (InitialsCache.Count > 1_000_000) InitialsCache.Clear();
+        v = Pinyin.Initials(name);
+        InitialsCache[name] = v;
+        return v;
     }
 
     /// <summary>路径匹配：无通配符=子串；含通配符=完整通配匹配。路径按需构建。</summary>

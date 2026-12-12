@@ -186,6 +186,8 @@ public class AppSettings
     public bool UseDefaultCover { get; set; } = true;
     public List<string> RecentFolders { get; set; } = new();
     public string? LastFolder { get; set; }
+    /// <summary>最后打开阅读的书 id；书架下次打开时自动定位到它。</summary>
+    public string? LastOpenedBook { get; set; }
     public MediaSettings Media { get; set; } = new();
     public WindowState ShelfWindow { get; set; } = new(1360, 900);
     public WindowState ReaderWindow { get; set; } = new(1120, 860);

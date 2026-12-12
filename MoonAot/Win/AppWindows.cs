@@ -58,6 +58,8 @@ public static class AppWindows
 
     public static void OpenReader(string bookId, string title, LibraryQuery? nav = null)
     {
+        // 记住最后打开的书，下次进书架自动定位
+        try { DbStore.Instance.UpdateAppSettings(s => s.LastOpenedBook = bookId); } catch { }
         lock (Lock)
         {
             if (_closing) return;

@@ -99,6 +99,7 @@ public sealed class Database
             EnsureColumn(cn, "app_settings", "media_image_bgm_playlist", "TEXT");
             EnsureColumn(cn, "app_settings", "media_image_bgm_index", "INTEGER NOT NULL DEFAULT 0");
             EnsureColumn(cn, "app_settings", "shelf_query_json", "TEXT");
+            EnsureColumn(cn, "app_settings", "last_opened_book", "TEXT");
             EnsureColumn(cn, "app_settings", "browser_w", "INTEGER NOT NULL DEFAULT 1280");
             EnsureColumn(cn, "app_settings", "browser_h", "INTEGER NOT NULL DEFAULT 820");
             EnsureColumn(cn, "app_settings", "browser_x", "INTEGER NOT NULL DEFAULT 0");
@@ -110,6 +111,8 @@ public sealed class Database
             EnsureColumn(cn, "macros", "group_name", "TEXT NOT NULL DEFAULT ''");
             EnsureColumn(cn, "configs", "pdf_dpi", "INTEGER");
             EnsureColumn(cn, "configs", "font_scale", "INTEGER");
+            EnsureColumn(cn, "books", "title_initials", "TEXT");
+            EnsureColumn(cn, "books", "author_initials", "TEXT");
         }
     }
 
@@ -200,7 +203,9 @@ CREATE TABLE IF NOT EXISTS books (
     folder TEXT,
     favorite INTEGER NOT NULL DEFAULT 0,
     reading_seconds INTEGER NOT NULL DEFAULT 0,
-    finished_at INTEGER
+    finished_at INTEGER,
+    title_initials TEXT,
+    author_initials TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_books_path ON books(file_path COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS ix_books_added ON books(added_at DESC);

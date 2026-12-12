@@ -76,6 +76,8 @@ public sealed partial class MoonServer
             _listener.Prefixes.Add($"http://127.0.0.1:{actualPort}/");
             _listener.Start();
             Port = actualPort;
+            // 书名简拼索引补齐放后台，不阻塞启动（11 万本约几秒）
+            _ = Task.Run(DbStore.EnsureBookInitials);
             _cts = new CancellationTokenSource();
             var token = _cts.Token;
             _ = Task.Run(async () =>
@@ -571,6 +573,14 @@ public sealed partial class MoonServer
             {
                 case "library":
                     if (s1 == "page") { HandleLibraryPage(ctx, query); return; }
+                    if (s1 == "locate")
+                    {
+                        var lq = ParseQuery(query);
+                        var lid = QueryValue(query, "id");
+                        var off = DbStore.Instance.LocateBook(lq, lid);
+                        SendJsonString(ctx, 200, "{\"ok\":true,\"id\":" + JsonStr(lid) + ",\"offset\":" + off + "}");
+                        return;
+                    }
                     if (s1 == "recent") { HandleRecent(ctx, query); return; }
                     if (s1 == "facets") { SendJson(ctx, 200, DbStore.Instance.GetFacets()); return; }
                     if (s1 == "stats") { SendJson(ctx, 200, LibraryService.Instance.BuildStats()); return; }
@@ -992,7 +1002,7 @@ public sealed partial class MoonServer
 #pragma warning restore IL3000
         return new AppInfoDto
         {
-            Version = "1.3.8",
+            Version = "1.3.9",
             DataDir = DbStore.Instance.DataDir,
             BaseUrl = BaseUrl,
             BookCount = DbStore.Instance.Count,

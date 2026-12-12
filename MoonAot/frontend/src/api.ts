@@ -75,6 +75,8 @@ export async function postKeepalive(path: string, body: any): Promise<void> {
 export const api = {
   // ---------- 书库 ----------
   libraryPage: (params: Record<string, any>) => apiGet<LibraryPage>('/api/library/page', params),
+  libraryLocate: (id: string, params: Record<string, any>) =>
+    apiGet<{ ok: boolean; id: string; offset: number }>('/api/library/locate', { ...params, id }),
   recent: (limit = 12, inProgress = false) =>
     apiGet<LibraryItem[]>('/api/library/recent', { limit, inProgress: inProgress ? 1 : undefined }),
   facets: () => apiGet<Facets>('/api/library/facets'),

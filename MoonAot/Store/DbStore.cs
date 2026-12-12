@@ -215,6 +215,8 @@ public sealed class DbStore
         Set(c, "$favorite", b.Favorite ? 1 : 0);
         Set(c, "$reading_seconds", b.ReadingSeconds);
         Set(c, "$finished_at", NMs(b.FinishedAt));
+        Set(c, "$title_initials", Pinyin.Initials(b.Title));
+        Set(c, "$author_initials", Pinyin.Initials(b.Author));
     }
 
     private static void Normalize(BookRecord b)
@@ -316,6 +318,62 @@ public sealed class DbStore
         return list;
     }
 
+    private static int _initialsChecked;
+
+    /// <summary>
+    /// 定位某本书在当前查询 + 排序下的序号（0 基）；不在结果里返回 -1。
+    /// 书架据此跳到对应分页并滚动定位（记忆上次打开的书）。
+    /// </summary>
+    public long LocateBook(LibraryQuery q, string bookId)
+    {
+        if (string.IsNullOrEmpty(bookId)) return -1;
+        lock (Database.Instance.SyncRoot)
+        {
+            using var cn = Database.Instance.Open();
+            var (where, args) = BuildWhere(q);
+            var order = BuildOrder(q);
+            var sql = "SELECT rn FROM (SELECT id, ROW_NUMBER() OVER (ORDER BY " + order + ") - 1 AS rn FROM books "
+                      + where + ") WHERE id=$id;";
+            using var cmd = Cmd(cn, sql);
+            foreach (var (k, v) in args) P(cmd, k, v);
+            P(cmd, "$id", bookId);
+            var v2 = cmd.ExecuteScalar();
+            return v2 is null or DBNull ? -1 : Convert.ToInt64(v2);
+        }
+    }
+
+    /// <summary>为旧书补齐书名/作者简拼索引（幂等，一次性；11 万本约几秒）。</summary>
+    public static void EnsureBookInitials()
+    {
+        if (Interlocked.Exchange(ref _initialsChecked, 1) == 1) return;
+        try
+        {
+            lock (Database.Instance.SyncRoot)
+            {
+                using var cn = Database.Instance.Open();
+                using var tx = cn.BeginTransaction();
+                var rows = new List<(string Id, string Title, string Author)>();
+                using (var q = Cmd(cn, "SELECT id,title,author FROM books WHERE title_initials IS NULL OR title_initials='';", tx))
+                using (var r = q.ExecuteReader())
+                    while (r.Read()) rows.Add((r.GetString(0), r.GetString(1), r.IsDBNull(2) ? "" : r.GetString(2)));
+                if (rows.Count == 0) { tx.Commit(); return; }
+                using var up = Cmd(cn, "UPDATE books SET title_initials=$t, author_initials=$a WHERE id=$id;", tx);
+                int n = 0;
+                foreach (var (id, title, author) in rows)
+                {
+                    up.Parameters.Clear();
+                    P(up, "$id", id);
+                    P(up, "$t", Pinyin.Initials(title));
+                    P(up, "$a", Pinyin.Initials(author));
+                    n += up.ExecuteNonQuery();
+                }
+                tx.Commit();
+                Log.Info($"[library] 补齐书名简拼 {n} 本");
+            }
+        }
+        catch (Exception ex) { Log.Warn("[library] 补齐简拼失败: " + ex.Message); }
+    }
+
     public bool AddBook(BookRecord book) => AddBooks(new[] { book }) > 0;
 
     public int AddBooks(IReadOnlyList<BookRecord> books)
@@ -335,8 +393,8 @@ public sealed class DbStore
     private static int InsertBooks(SqliteConnection cn, SqliteTransaction tx, IReadOnlyList<BookRecord> books)
     {
         using var cmd = Cmd(cn, """
-INSERT OR IGNORE INTO books(id,title,author,file_path,source_path,format,file_size,added_at,last_read_at,progress,location,cover_file,cover_ext,cover_version,publisher,description,language,category,folder,favorite,reading_seconds,finished_at)
-VALUES($id,$title,$author,$file_path,$source_path,$format,$file_size,$added_at,$last_read_at,$progress,$location,$cover_file,$cover_ext,$cover_version,$publisher,$description,$language,$category,$folder,$favorite,$reading_seconds,$finished_at);
+INSERT OR IGNORE INTO books(id,title,author,file_path,source_path,format,file_size,added_at,last_read_at,progress,location,cover_file,cover_ext,cover_version,publisher,description,language,category,folder,favorite,reading_seconds,finished_at,title_initials,author_initials)
+VALUES($id,$title,$author,$file_path,$source_path,$format,$file_size,$added_at,$last_read_at,$progress,$location,$cover_file,$cover_ext,$cover_version,$publisher,$description,$language,$category,$folder,$favorite,$reading_seconds,$finished_at,$title_initials,$author_initials);
 """, tx);
         EnsureBookParams(cmd);
         int added = 0;
@@ -544,7 +602,14 @@ ON CONFLICT(day) DO UPDATE SET seconds = seconds + excluded.seconds;
         if (!string.IsNullOrWhiteSpace(q.Q))
         {
             var needle = q.Q.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-            sb.Append(" AND (title LIKE $like ESCAPE '\\' OR author LIKE $like ESCAPE '\\' OR folder LIKE $like ESCAPE '\\')");
+            sb.Append(" AND (title LIKE $like ESCAPE '\\' OR author LIKE $like ESCAPE '\\' OR folder LIKE $like ESCAPE '\\'");
+            // 简拼：输入 amxl 命中「阿莫西林胶囊」
+            if (Pinyin.IsAsciiLetters(q.Q.Trim()))
+            {
+                sb.Append(" OR title_initials LIKE $likeI ESCAPE '\\' OR author_initials LIKE $likeI ESCAPE '\\'");
+                args.Add(("$likeI", "%" + needle.ToLowerInvariant() + "%"));
+            }
+            sb.Append(')');
             args.Add(("$like", "%" + needle + "%"));
         }
         if (!string.IsNullOrEmpty(q.Format) && q.Format != "all")
@@ -1637,6 +1702,7 @@ WHERE n.deleted_at IS NULL
                 s.UseDefaultCover = B("use_default_cover");
                 s.AutoRefreshLibrary = B("auto_refresh_library");
                 s.LastFolder = S("last_folder");
+                s.LastOpenedBook = S("last_opened_book").Length == 0 ? null : S("last_opened_book");
                 s.ReadingSeconds = L("reading_seconds");
                 s.Media = new MediaSettings
                 {
@@ -1752,7 +1818,7 @@ UPDATE app_settings SET
  media_music_bg_folder=$m17, media_music_bg_index=$m18, media_image_last_folder=$m19,
  media_image_fit=$m20, media_image_bgm_folder=$m21, media_image_bgm_index=$m22,
  media_music_bg_random=$m23, media_music_bg_fit=$m24, media_music_bg_blur=$m25,
- media_image_bgm_playlist=$m26, shelf_query_json=$shelfQuery
+ media_image_bgm_playlist=$m26, shelf_query_json=$shelfQuery, last_opened_book=$lastOpened
 WHERE id=1;
 """, tx))
         {
@@ -1802,6 +1868,7 @@ WHERE id=1;
             P(cmd, "$m25", Math.Clamp(m.MusicBackgroundBlur, 0, 10));
             P(cmd, "$m26", m.ImageBackgroundMusicPlaylist);
             P(cmd, "$shelfQuery", s.ShelfQueryJson);
+            P(cmd, "$lastOpened", s.LastOpenedBook);
             cmd.ExecuteNonQuery();
         }
         using (var del = Cmd(cn, "DELETE FROM recent_folders;", tx)) del.ExecuteNonQuery();

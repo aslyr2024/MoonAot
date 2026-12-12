@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using Microsoft.Data.Sqlite;
 using MoonAot.Services;
 using static MoonAot.Med.MedDatabase;
@@ -77,11 +78,48 @@ public static class MedConcepts
     }
 
     /// <summary>检索辅助索引：别名 → 概念、关键词 → 概念、概念 → 书中命中次数（随主缓存一起失效）。</summary>
+    private static int _initialsChecked;
+
+    /// <summary>为缺拼音首字母的概念补齐（幂等，一次性）；简拼搜索依赖它。</summary>
+    public static void EnsureInitials()
+    {
+        if (Interlocked.Exchange(ref _initialsChecked, 1) == 1) return;
+        try
+        {
+            var db = MedDatabase.Instance;
+            lock (db.SyncRoot)
+            {
+                using var cn = db.Open();
+                using var tx = cn.BeginTransaction();
+                var rows = new List<(string Id, string Name)>();
+                using (var q = Cmd(cn, "SELECT id,name FROM med_concepts WHERE (initials IS NULL OR initials='') AND COALESCE(deleted,0)=0;"))
+                using (var r = q.ExecuteReader())
+                    while (r.Read()) rows.Add((r.GetString(0), r.GetString(1)));
+                if (rows.Count == 0) { tx.Commit(); return; }
+                using var up = Cmd(cn, "UPDATE med_concepts SET initials=$i WHERE id=$id;");
+                up.Transaction = tx;
+                int n = 0;
+                foreach (var (id, name) in rows)
+                {
+                    up.Parameters.Clear();
+                    P(up, "$i", Pinyin.Initials(name));
+                    P(up, "$id", id);
+                    n += up.ExecuteNonQuery();
+                }
+                tx.Commit();
+                Log.Info($"[med] 补齐拼音首字母 {n} 条");
+            }
+            Invalidate();
+        }
+        catch (Exception ex) { Log.Warn("[med] 补齐首字母失败: " + ex.Message); }
+    }
+
     private static void EnsureExtras()
     {
         lock (CacheGate)
         {
             if (_extrasAt > 0 && Environment.TickCount64 - _extrasAt < 120000) return;
+            EnsureInitials();
             var syn = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             var hits = new Dictionary<string, int>(StringComparer.Ordinal);
             using (var cn = MedDatabase.Instance.Open())
