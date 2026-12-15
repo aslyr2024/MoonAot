@@ -6,6 +6,7 @@ import {
   LibraryBig, MoonStar, NotebookPen, Plus, Search as SearchIcon, Settings, Sparkles, Wrench, HeartPulse,
 } from 'lucide-vue-next'
 import { state } from '../store'
+import { fmtCount } from '../utils'
 import { PALETTES, themeNames } from '../theme'
 import { saveSettings } from '../store'
 import { toast } from '../ui'
@@ -77,7 +78,7 @@ async function pickTheme(name: string) {
       >
         <component :is="item.icon" :size="18" :stroke-width="1.8" />
         <span v-show="!collapsed" class="nav-label">{{ item.label }}</span>
-        <span v-if="!collapsed && item.badge" class="nav-badge">{{ item.badge > 9999 ? '9999+' : item.badge }}</span>
+        <span v-if="!collapsed && item.badge" class="nav-badge">{{ fmtCount(item.badge) }}</span>
       </button>
     </nav>
 

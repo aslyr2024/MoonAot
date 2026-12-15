@@ -1,3 +1,8 @@
+export function fmtCount(n?: number | null): string {
+  const v = Number(n ?? 0)
+  return Number.isFinite(v) ? Math.round(v).toLocaleString('zh-CN') : '0'
+}
+
 export function formatBytes(n?: number | null): string {
   if (n === undefined || n === null || Number.isNaN(n)) return '-'
   if (n < 1024) return `${n} B`

@@ -20,7 +20,7 @@ import {
 import { host } from '../host'
 import { confirmDialog, toast, toastError } from '../ui'
 import {
-  basename, debounce, isCoverCapable,
+  basename, debounce, fmtCount, isCoverCapable,
 } from '../utils'
 import type { LibraryItem } from '../types'
 
@@ -398,7 +398,7 @@ function readDataUrl(file: File): Promise<string> {
   })
 }
 
-const bookExts = ['.txt', '.epub', '.pdf', '.mobi', '.azw3', '.md', '.markdown']
+const bookExts = ['.txt', '.epub', '.pdf', '.mobi', '.azw3', '.azw', '.fb2', '.fbz', '.cbz', '.md', '.markdown']
 function isBookFile(name: string) {
   const lower = name.toLowerCase()
   return bookExts.some(e => lower.endsWith(e))
@@ -563,9 +563,10 @@ onBeforeUnmount(() => {
           </n-button>
         </template>
         <div class="import-menu">
-          <button @click="chooseImportFiles"><upload-cloud :size="16" /><span><b>导入文件</b><small>直接登记原文件位置，不复制</small></span></button>
-          <button @click="chooseImportFolder"><folder-open :size="16" /><span><b>导入文件夹</b><small>递归扫描全部支持的格式</small></span></button>
-          <button @click="chooseUpload"><refresh-cw :size="16" /><span><b>上传副本</b><small>把文件复制到程序数据目录</small></span></button>
+          <button @click="chooseImportFiles"><upload-cloud :size="16" /><span><b>导入文件</b><small>从电脑选一本或多本书加入书架，只登记原位置、不复制</small></span></button>
+          <button @click="chooseImportFolder"><folder-open :size="16" /><span><b>导入文件夹</b><small>选一个文件夹，自动扫描里面所有支持格式的书</small></span></button>
+          <button @click="chooseUpload"><refresh-cw :size="16" /><span><b>上传副本</b><small>把文件复制到程序数据目录（换电脑/移动硬盘时用）</small></span></button>
+          <p class="import-tip">支持 TXT · EPUB · PDF · MOBI · AZW3 · AZW · FB2 · FBZ · CBZ · Markdown。不改动你的原文件；导入后会自动识别书名、作者并尝试提取封面。也可以直接把文件或文件夹拖到书架上。</p>
         </div>
       </n-popover>
       <n-tooltip trigger="hover">
@@ -585,7 +586,7 @@ onBeforeUnmount(() => {
           :class="{ active: filter === c.key }"
           @click="filter = c.key"
         >
-          {{ c.label }}<span v-if="c.count" class="chip-count">{{ c.count > 9999 ? '9999+' : c.count }}</span>
+          {{ c.label }}<span v-if="c.count" class="chip-count">{{ fmtCount(c.count) }}</span>
         </button>
       </div>
       <div class="filter-right">
@@ -631,7 +632,7 @@ onBeforeUnmount(() => {
       <div v-if="!loading && total === 0" class="empty-state">
         <div class="empty-icon"><library-big :size="46" :stroke-width="1.2" /></div>
         <h3>{{ hasFilters ? '没有匹配的书籍' : '书架还是空的' }}</h3>
-        <p>{{ hasFilters ? '换个关键词或清除筛选条件试试' : '支持 TXT / EPUB / PDF / MOBI / AZW3 / Markdown，可直接导入文件夹' }}</p>
+        <p>{{ hasFilters ? '换个关键词或清除筛选条件试试' : '支持 TXT / EPUB / PDF / MOBI / AZW3 / AZW / FB2 / FBZ / CBZ / Markdown · 可导入文件、导入文件夹，或直接拖到这里' }}</p>
         <div class="empty-actions">
           <n-button v-if="hasFilters" @click="clearFilters">清除筛选</n-button>
           <template v-else>

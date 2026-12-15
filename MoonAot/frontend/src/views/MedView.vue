@@ -339,8 +339,20 @@ async function openConcept(id: string) {
 async function showGraph(c: MedConcept) {
   graphCenter.value = c.id
   graphCenterLabel.value = c.name
+  graphQuery.value = c.name
+  graphDepth.value = 1
   tab.value = 'graph'
   graph.value = await med.graph(c.id, 1)
+}
+
+/** 点「图谱」标签：把当前搜索词/当前概念带入图谱搜索框；没有中心时自动定位。 */
+function openGraphTab() {
+  if (tab.value !== 'graph') {
+    const seed = q.value.trim() || keyword.value.trim() || concept.value?.name || ''
+    if (!graphQuery.value.trim() && seed) graphQuery.value = seed
+  }
+  tab.value = 'graph'
+  if (!graphCenter.value && graphQuery.value.trim()) void graphSearch()
 }
 
 function openCard(c: MedConcept) {
@@ -708,17 +720,29 @@ function openData(tabName: 'sources' | 'import' | 'maintain' = 'sources') {
 
 async function graphSearch() {
   const text = graphQuery.value.trim()
-  if (!text) return
+  if (!text) { toast('先输入概念名，如 急性心肌梗死 或简拼 jxxjgs'); return }
   try {
     const cs = await med.concepts(text, 8)
-    if (!cs.length) { toast('没有找到匹配的概念'); return }
+    if (!cs.length) { toast('没有找到「' + text + '」，试试完整名称或简拼'); return }
     const c = cs.find(x => x.name === text) || cs[0]
     graphCenter.value = c.id
     graphCenterLabel.value = c.name
-    graphQuery.value = ''
+    // 保留在输入框中，方便看到当前定位的是哪个概念（不再清空）
+    graphQuery.value = c.name
+    graphDepth.value = 1
     graph.value = await med.graph(c.id, graphDepth.value)
     tab.value = 'graph'
   } catch (e: any) { toast(e?.message || '图谱加载失败') }
+}
+
+/** 图谱里双击节点：以它为新中心重新展开。 */
+async function graphRecenter(id: string) {
+  const node = graph.value.nodes.find(x => x.id === id)
+  graphCenter.value = id.replace(/^concept:/, '')
+  graphCenterLabel.value = node?.label || id
+  graphQuery.value = node?.label || ''
+  try { graph.value = await med.graph(graphCenter.value, graphDepth.value) }
+  catch (e: any) { toast(e?.message || '图谱展开失败') }
 }
 
 async function expandGraph(depth: 1 | 2) {
@@ -913,7 +937,7 @@ onBeforeUnmount(() => {
         <div class="med-tabs">
           <button :class="{ on: tab === 'search' }" @click="tab = 'search'">检索</button>
           <button :class="{ on: tab === 'read' }" @click="tab = 'read'" :disabled="!chapter">精读</button>
-          <button :class="{ on: tab === 'graph' }" @click="tab = 'graph'">图谱</button>
+          <button :class="{ on: tab === 'graph' }" @click="openGraphTab">图谱</button>
           <button :class="{ on: tab === 'mine' }" @click="openMine(mineSection)">我的</button>
           <span class="med-stat" v-if="result && tab === 'search'">{{ result.conceptTotal }} 张卡片 · {{ result.hitTotal }} 段原文 · {{ result.tookMs }}ms</span>
           <span class="med-stat" v-else-if="tab === 'search' && !result">输入关键词或选择分类开始检索</span>
@@ -1073,13 +1097,19 @@ onBeforeUnmount(() => {
 
         <div v-show="tab === 'graph'" class="med-graph-view">
           <div class="med-graph-bar">
-            <input v-model="graphQuery" class="med-mini-input" placeholder="输入概念名后回车，如 急性心肌梗死" @keydown.enter="graphSearch" />
+            <input v-model="graphQuery" class="med-mini-input" placeholder="输入概念名或简拼后回车，如 急性心肌梗死 / jxxjgs" @keydown.enter="graphSearch" />
             <button @click="graphSearch">定位概念</button>
             <span class="med-graph-center">{{ graphCenterLabel ? '中心：' + graphCenterLabel : '未选择中心概念' }}</span>
             <button :class="{ on: graphDepth === 1 }" @click="expandGraph(1)">1 跳</button>
             <button :class="{ on: graphDepth === 2 }" @click="expandGraph(2)">2 跳</button>
           </div>
-          <GraphCanvas :nodes="graph.nodes" :edges="graph.edges" @select="onGraphSelect" />
+          <div class="med-graph-meta">
+            <span v-if="graph.nodes.length">共 {{ graph.nodes.length }} 个节点 · {{ graph.edges.length }} 条关系</span>
+            <span v-else>输入概念名定位后展开，或先在「检索」里搜一个词再切到这里</span>
+            <span class="med-graph-tip">单击节点看概念详情 · 双击设为新中心 · 可拖拽节点</span>
+          </div>
+          <GraphCanvas :nodes="graph.nodes" :edges="graph.edges" :center="graphCenter"
+                       @select="onGraphSelect" @recenter="graphRecenter" />
         </div>
 
         <div v-show="tab === 'mine'" class="med-mine">
@@ -1548,7 +1578,9 @@ onBeforeUnmount(() => {
 .med-siblings button.on::before { color: var(--accent); }
 .med-graph-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .med-graph-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
-.med-graph-bar .med-mini-input { width: 220px; }
+.med-graph-bar .med-mini-input { width: 240px; }
+.med-graph-meta { display: flex; align-items: center; gap: 14px; padding: 7px 16px 6px; font-size: 11px; color: var(--text-3); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.med-graph-tip { margin-left: auto; color: var(--text-3); opacity: .85; }
 .med-foot { display: flex; gap: 18px; align-items: center; padding: 7px 16px; border-top: 1px solid var(--border); font-size: 10.5px; color: var(--text-3); }
 .med-report { color: var(--success); }
 .med-busy { margin-left: auto; color: var(--warning); }
