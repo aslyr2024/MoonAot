@@ -127,6 +127,9 @@ public sealed class ShelfWindow : WebViewWindowBase
                                 Format = GetString(nv, "format"),
                                 Author = GetString(nv, "author"),
                                 Folder = GetString(nv, "folder"),
+                                FolderRecursive = nv.TryGetProperty("folderRecursive", out var frv) &&
+                                    (frv.ValueKind == System.Text.Json.JsonValueKind.True ||
+                                     (frv.ValueKind == System.Text.Json.JsonValueKind.Number && frv.GetInt32() != 0)),
                                 Category = GetString(nv, "category"),
                             };
                         }

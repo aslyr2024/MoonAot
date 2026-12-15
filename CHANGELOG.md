@@ -1,5 +1,11 @@
 # 更新记录
 
+## v1.3.13
+
+- 书架「文件夹筛选」新增「**包含子文件夹**」选项：选中文件夹后下方出现复选框，勾选后查询包含该文件夹自身及所有子文件夹内的图书（SQL：`folder = X COLLATE NOCASE OR folder LIKE 'X\%' ESCAPE '\'`，路径中的 `% _ \` 已转义）。`/api/library/page`、`/api/library/locate` 与打开书回跳导航均透传 `folderRecursive`；勾选状态随书架筛选持久化（`shelfQueryJson`），清除筛选时一并复位。
+- 实测（真实库）：`D:\office\Movies\图书` 非递归 0 本 → 递归 **132,310** 本；`D:\office\Movies\图书\藏书阁` 10,999 本不变；递归下 `locate` 定位与分页一致。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.13。
+
 ## v1.3.12
 
 - 修复**媒体库浏览 EPUB 不能用内置阅读器打开**：v1.3.9 给 `books` 表的 INSERT 加了 `title_initials/author_initials`，但 `EnsureBookParams` 漏声明对应参数，任何新书导入都会抛 `A SqliteParameter with ParameterName '$title_initials' is not contained…` → 导入失败 → 媒体库点 EPUB 走 `openTarget → ImportFile` 拿不到书，不打开。补上参数声明；隔离库实测 EPUB / FB2 导入成功、重复导入不重复。

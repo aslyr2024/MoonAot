@@ -20,12 +20,14 @@ public sealed class LibraryQuery
     public string? Author { get; set; }
     public string? Category { get; set; }
     public string? Folder { get; set; }
+    /// <summary>为 true 时 Folder 匹配自身及所有子文件夹（含子文件夹筛选）。</summary>
+    public bool FolderRecursive { get; set; }
     /// <summary>all / unread / reading / finished / favorite</summary>
     public string Filter { get; set; } = "all";
 
     public string Signature =>
         (Q ?? "") + "|" + Sort + "|" + (Desc ? 1 : 0) + "|" + (Format ?? "") + "|" +
-        (Author ?? "") + "|" + (Category ?? "") + "|" + (Folder ?? "") + "|" + Filter;
+        (Author ?? "") + "|" + (Category ?? "") + "|" + (Folder ?? "") + "|" + (FolderRecursive ? 1 : 0) + "|" + Filter;
 }
 
 /// <summary>
@@ -631,8 +633,20 @@ ON CONFLICT(day) DO UPDATE SET seconds = seconds + excluded.seconds;
         }
         if (!string.IsNullOrEmpty(q.Folder))
         {
-            sb.Append(" AND folder = $folder COLLATE NOCASE");
-            args.Add(("$folder", q.Folder));
+            if (q.FolderRecursive)
+            {
+                // 包含子文件夹：自身 + 以「目录\」开头的所有子目录；路径里的 % _ \ 走 ESCAPE '\'
+                var baseDir = q.Folder.TrimEnd('\\', '/');
+                var esc = baseDir.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+                sb.Append(" AND (folder = $folder COLLATE NOCASE OR folder LIKE $folderSub ESCAPE '\\')");
+                args.Add(("$folder", baseDir));
+                args.Add(("$folderSub", esc + "\\\\%"));
+            }
+            else
+            {
+                sb.Append(" AND folder = $folder COLLATE NOCASE");
+                args.Add(("$folder", q.Folder));
+            }
         }
         switch (q.Filter)
         {

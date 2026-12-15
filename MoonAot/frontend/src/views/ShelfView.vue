@@ -52,6 +52,7 @@ const filter = ref(restored('filter', FILTER_KEYS) || 'all')
 const format = ref(restored('format', FORMAT_KEYS) || 'all')
 const author = ref(restored('author'))
 const folder = ref(restored('folder'))
+const folderRecursive = ref(restored('folderRecursive') === '1')
 
 const total = ref(0)
 const items = ref<(LibraryItem | undefined)[]>([])
@@ -141,7 +142,7 @@ const subtitle = computed(() => {
 })
 
 function signature() {
-  return [q.value.trim(), sort.value, desc.value ? 1 : 0, filter.value, format.value, author.value, folder.value].join('|')
+  return [q.value.trim(), sort.value, desc.value ? 1 : 0, filter.value, format.value, author.value, folder.value, folderRecursive.value ? 1 : 0].join('|')
 }
 
 function params(offset: number, limit: number, needCount = true) {
@@ -155,6 +156,7 @@ function params(offset: number, limit: number, needCount = true) {
     format: format.value === 'all' ? undefined : format.value,
     author: author.value || undefined,
     folder: folder.value || undefined,
+    folderRecursive: folder.value && folderRecursive.value ? 1 : undefined,
   }
 }
 
@@ -245,16 +247,16 @@ watch([sort, desc], () => {
   void saveSettings({ sortMode: sort.value, sortDesc: desc.value })
   reset()
 })
-watch([filter, format, author, folder], () => reset())
+watch([filter, format, author, folder, folderRecursive], () => reset())
 
 // 筛选/搜索状态持久化，重启后恢复同一书架视图
 function saveShelfQuery() {
-  const payload = JSON.stringify({ q: q.value, filter: filter.value, format: format.value, author: author.value, folder: folder.value })
+  const payload = JSON.stringify({ q: q.value, filter: filter.value, format: format.value, author: author.value, folder: folder.value, folderRecursive: folderRecursive.value ? '1' : '' })
   if (payload === state.settings.shelfQueryJson) return
   void saveSettings({ shelfQueryJson: payload })
 }
 const saveShelfQuerySoon = debounce(saveShelfQuery, 400)
-watch([q, filter, format, author, folder], () => saveShelfQuerySoon())
+watch([q, filter, format, author, folder, folderRecursive], () => saveShelfQuerySoon())
 
 watch(() => libraryTick.value, () => {
   if (route.name === 'shelf') void refreshVisible()
@@ -275,6 +277,7 @@ function openItem(item: LibraryItem) {
     format: format.value === 'all' ? undefined : format.value,
     author: author.value || undefined,
     folder: folder.value || undefined,
+    folderRecursive: folder.value && folderRecursive.value ? 1 : undefined,
   })
 }
 
@@ -491,6 +494,7 @@ function clearFilters() {
   format.value = 'all'
   author.value = ''
   folder.value = ''
+  folderRecursive.value = false
 }
 
 const onGlobalImport = () => { importPop.value = true }
@@ -602,6 +606,10 @@ onBeforeUnmount(() => {
             <n-select v-model:value="author" :options="authorOptions" filterable clearable placeholder="全部作者" size="small" />
             <label>文件夹</label>
             <n-select v-model:value="folder" :options="folderOptions" filterable clearable placeholder="全部文件夹" size="small" />
+            <label v-if="folder" class="folder-sub-toggle" title="勾选后同时显示该文件夹下所有子文件夹里的书">
+              <input type="checkbox" v-model="folderRecursive" />
+              <span>包含子文件夹</span>
+            </label>
             <button v-if="author || folder" class="link-btn" @click="author = ''; folder = ''">清除筛选</button>
           </div>
         </n-popover>

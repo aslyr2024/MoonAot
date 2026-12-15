@@ -677,6 +677,7 @@ public sealed partial class MoonServer
         Author = QueryValue(query, "author"),
         Category = QueryValue(query, "category"),
         Folder = QueryValue(query, "folder"),
+        FolderRecursive = QueryValue(query, "folderRecursive") is "1" or "true" or "True",
         Filter = string.IsNullOrEmpty(QueryValue(query, "filter")) ? "all" : QueryValue(query, "filter"),
     };
 
@@ -1002,7 +1003,7 @@ public sealed partial class MoonServer
 #pragma warning restore IL3000
         return new AppInfoDto
         {
-            Version = "1.3.12",
+            Version = "1.3.13",
             DataDir = DbStore.Instance.DataDir,
             BaseUrl = BaseUrl,
             BookCount = DbStore.Instance.Count,
