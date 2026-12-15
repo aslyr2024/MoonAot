@@ -167,6 +167,13 @@ public sealed partial class MoonServer
                     SendJsonString(ctx, 200, MedJson.S(MedGraph.Build(
                         QueryValue(query, "center"), Math.Clamp(QueryInt(query, "depth", 1), 1, 2),
                         Math.Clamp(QueryInt(query, "limit", 180), 10, 400)))); return;
+                case "bookkw":
+                    SendJsonString(ctx, 200, MedJson.S(MedBookInsight.Keywords(
+                        QueryValue(query, "id") ?? "", QueryValue(query, "q"),
+                        Math.Clamp(QueryInt(query, "limit", 600), 1, 3000)))); return;
+                case "bookgraph":
+                    SendJsonString(ctx, 200, MedJson.S(MedBookInsight.BookGraph(
+                        QueryValue(query, "id") ?? "", Math.Clamp(QueryInt(query, "limit", 80), 10, 150)))); return;
                 case "notes":
                     if (req.HttpMethod == "POST")
                     {

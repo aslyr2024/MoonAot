@@ -180,6 +180,7 @@ CREATE TABLE IF NOT EXISTS med_hits (
     PRIMARY KEY (concept_id, chunk_id)
 );
 CREATE INDEX IF NOT EXISTS ix_med_hits_chunk ON med_hits(chunk_id);
+CREATE INDEX IF NOT EXISTS ix_med_hits_book ON med_hits(book_id, concept_id, chunk_id);
 CREATE INDEX IF NOT EXISTS ix_med_hits_concept ON med_hits(concept_id, book_id);
 CREATE INDEX IF NOT EXISTS ix_med_hits_chunk ON med_hits(chunk_id);
 CREATE TABLE IF NOT EXISTS med_links (

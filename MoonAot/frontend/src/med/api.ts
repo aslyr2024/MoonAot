@@ -80,6 +80,9 @@ export const med = {
   concept: (id: string) => apiGet<MedConcept>(`/medapi/concept?id=${encodeURIComponent(id)}`),
   chapter: (id: string) => apiGet<MedChapterView>(`/medapi/chapter?id=${encodeURIComponent(id)}`),
   graph: (center: string, depth = 1) => apiGet<MedGraph>('/medapi/graph', { center, depth, limit: 160 }),
+  bookKeywords: (id: string, q = '', limit = 600) =>
+    apiGet<{ ok: boolean; bookId: string; title: string; total: number; items: { id: string; name: string; type: string; category: string; tf: number; chunks: number }[] }>('/medapi/bookkw', { id, q, limit }),
+  bookGraph: (id: string, limit = 80) => apiGet<MedGraph>('/medapi/bookgraph', { id, limit }),
   notes: (q = '') => apiGet<MedNote[]>('/medapi/notes', q ? { q } : {}),
   saveNote: (n: Partial<MedNote>) => apiPost<{ ok: boolean; id: string }>('/medapi/notes', n),
   removeNote: (id: string) => apiDelete(`/medapi/notes/${encodeURIComponent(id)}`),

@@ -21,7 +21,7 @@ const q = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
 const result = ref<MedSearchResult | null>(null)
 const loading = ref(false)
-const tab = ref<'search' | 'read' | 'graph' | 'mine'>('search')
+const tab = ref<'search' | 'read' | 'graph' | 'mine' | 'books'>('search')
 const status = ref<MedStatus | null>(null)
 const books = ref<MedBook[]>([])
 const tags = ref<MedTag[]>([])
@@ -36,6 +36,12 @@ const graphCenter = ref('')
 const graphCenterLabel = ref('')
 const graphQuery = ref('')
 const graphDepth = ref<1 | 2>(1)
+/** 按书图谱 / 关键词 / 打开阅读器 */
+const graphBook = ref('')
+const bookSel = ref('')
+const bookKw = ref<any>(null)
+const bookKwBusy = ref(false)
+const bookKwQ = ref('')
 const activeTypes = ref<string[]>([])
 const activeBooks = ref<string[]>([])
 const fullText = ref(false)
@@ -140,7 +146,7 @@ function loadWidths() {
     if (r >= 220 && r <= 800) rightWidth.value = r
   } catch { }
 }
-function isWideCenter() { return tab.value === 'read' || tab.value === 'graph' }
+function isWideCenter() { return tab.value === 'read' || tab.value === 'graph' || tab.value === 'books' }
 function startResize(which: 'left' | 'right', e: MouseEvent) {
   resizing.value = which
   resizeStartX = e.clientX
@@ -340,6 +346,7 @@ async function showGraph(c: MedConcept) {
   graphCenter.value = c.id
   graphCenterLabel.value = c.name
   graphQuery.value = c.name
+  graphBook.value = ''
   graphDepth.value = 1
   tab.value = 'graph'
   graph.value = await med.graph(c.id, 1)
@@ -352,7 +359,7 @@ function openGraphTab() {
     if (!graphQuery.value.trim() && seed) graphQuery.value = seed
   }
   tab.value = 'graph'
-  if (!graphCenter.value && graphQuery.value.trim()) void graphSearch()
+  if (!graphCenter.value && !graphBook.value && graphQuery.value.trim()) void graphSearch()
 }
 
 function openCard(c: MedConcept) {
@@ -732,6 +739,7 @@ async function graphSearch() {
     graphCenterLabel.value = c.name
     // 保留在输入框中，方便看到当前定位的是哪个概念（不再清空）
     graphQuery.value = c.name
+    graphBook.value = ''
     graphDepth.value = 1
     graph.value = await med.graph(c.id, graphDepth.value)
     tab.value = 'graph'
@@ -741,6 +749,7 @@ async function graphSearch() {
 /** 图谱里双击节点：以它为新中心重新展开。 */
 async function graphRecenter(id: string) {
   const node = graph.value.nodes.find(x => x.id === id)
+  graphBook.value = ''
   graphCenter.value = id.replace(/^concept:/, '')
   graphCenterLabel.value = node?.label || id
   graphQuery.value = node?.label || ''
@@ -748,9 +757,55 @@ async function graphRecenter(id: string) {
   catch (e: any) { toast(e?.message || '图谱展开失败') }
 }
 
+/** 书内图谱 / 关键词 / 在阅读器打开（按书看医学助手）。 */
+async function loadBookKw() {
+  if (!bookSel.value) { bookKw.value = null; return }
+  bookKwBusy.value = true
+  try { bookKw.value = await med.bookKeywords(bookSel.value, bookKwQ.value.trim()) }
+  catch (e: any) { toast(e?.message || '加载关键词失败') }
+  finally { bookKwBusy.value = false }
+}
+function openBooksTab() {
+  tab.value = 'books'
+  if (!bookSel.value) {
+    const first = books.value.find(b => b.status === 'ready') || books.value[0]
+    if (first) { bookSel.value = first.id; void loadBookKw() }
+  } else if (!bookKw.value) void loadBookKw()
+}
+async function openBookGraph() {
+  const b = books.value.find(x => x.id === bookSel.value)
+  if (!b) { toast('先选择一本书'); return }
+  busy.value = '构建《' + b.title + '》的书内图谱…'
+  try {
+    const g = await med.bookGraph(b.id, 80)
+    graph.value = g
+    graphBook.value = b.title
+    graphCenter.value = ''
+    graphCenterLabel.value = ''
+    graphQuery.value = ''
+    graphDepth.value = 1
+    tab.value = 'graph'
+    if (!g.nodes.length) toast('这本书还没有概念命中，无法生成图谱', 'warning')
+    else toast(`《${b.title}》：${g.nodes.length} 个概念 · ${g.edges.length} 条共现关系${g.truncated ? '（已取前 80，可在书籍页查看全部关键词）' : ''}`)
+  } catch (e: any) { toast(e?.message || '书内图谱失败') }
+  finally { busy.value = '' }
+}
+function openBookReader() {
+  const b = books.value.find(x => x.id === bookSel.value)
+  if (!b) { toast('先选择一本书'); return }
+  if (!b.bookId) { toast('这本书没有登记到主书库（可能导入失败或为扫描版），无法在阅读器打开', 'warning'); return }
+  host.openBook(b.bookId)
+}
+
 async function expandGraph(depth: 1 | 2) {
-  if (!graphCenter.value) return
   graphDepth.value = depth
+  if (graphBook.value) {
+    // 书内图谱：跳数 = 节点数量档（1 跳=60 概念，2 跳=120 概念）
+    const b = books.value.find(x => x.id === bookSel.value)
+    if (b) { try { graph.value = await med.bookGraph(b.id, depth === 2 ? 120 : 60) } catch (e: any) { toast(e?.message || '图谱加载失败') } }
+    return
+  }
+  if (!graphCenter.value) return
   graph.value = await med.graph(graphCenter.value, depth)
 }
 
@@ -961,6 +1016,7 @@ onBeforeUnmount(() => {
           <button :class="{ on: tab === 'search' }" @click="tab = 'search'">检索</button>
           <button :class="{ on: tab === 'read' }" @click="tab = 'read'" :disabled="!chapter">精读</button>
           <button :class="{ on: tab === 'graph' }" @click="openGraphTab">图谱</button>
+          <button :class="{ on: tab === 'books' }" @click="openBooksTab">书籍</button>
           <button :class="{ on: tab === 'mine' }" @click="openMine(mineSection)">我的</button>
           <span class="med-stat" v-if="result && tab === 'search'">{{ result.conceptTotal }} 张卡片 · {{ result.hitTotal }} 段原文 · {{ result.tookMs }}ms</span>
           <span class="med-stat" v-else-if="tab === 'search' && !result">输入关键词或选择分类开始检索</span>
@@ -1122,17 +1178,41 @@ onBeforeUnmount(() => {
           <div class="med-graph-bar">
             <input v-model="graphQuery" class="med-mini-input" placeholder="输入概念名或简拼后回车，如 急性心肌梗死 / jxxjgs" @keydown.enter="graphSearch" />
             <button @click="graphSearch">定位概念</button>
-            <span class="med-graph-center">{{ graphCenterLabel ? '中心：' + graphCenterLabel : '未选择中心概念' }}</span>
+            <span class="med-graph-center">{{ graphBook ? '书：' + graphBook : (graphCenterLabel ? '中心：' + graphCenterLabel : '未选择中心概念') }}</span>
             <button :class="{ on: graphDepth === 1 }" @click="expandGraph(1)">1 跳</button>
             <button :class="{ on: graphDepth === 2 }" @click="expandGraph(2)">2 跳</button>
           </div>
           <div class="med-graph-meta">
-            <span v-if="graph.nodes.length">共 {{ graph.nodes.length }} 个节点 · {{ graph.edges.length }} 条关系</span>
+            <span v-if="graph.nodes.length">{{ graphBook ? '书内概念共现图（边=同一段落共同出现）：' : '' }}共 {{ graph.nodes.length }} 个节点 · {{ graph.edges.length }} 条关系</span>
             <span v-else>输入概念名定位后展开，或先在「检索」里搜一个词再切到这里</span>
             <span class="med-graph-tip">单击节点看概念详情 · 双击设为新中心 · 可拖拽节点</span>
           </div>
           <GraphCanvas :nodes="graph.nodes" :edges="graph.edges" :center="graphCenter"
                        @select="onGraphSelect" @recenter="graphRecenter" />
+        </div>
+
+        <div v-show="tab === 'books'" class="med-books-view">
+          <div class="med-books-bar">
+            <select v-model="bookSel" class="med-book-select" @change="loadBookKw">
+              <option value="">选择一本书…</option>
+              <option v-for="b in books" :key="b.id" :value="b.id">{{ b.title }}{{ b.chapterCount ? '（' + b.chapterCount + ' 章）' : '' }}{{ b.status !== 'ready' ? ' · ' + b.status : '' }}</option>
+            </select>
+            <input v-model="bookKwQ" class="med-mini-input" placeholder="在本书关键词里过滤…" @keydown.enter="loadBookKw" />
+            <button @click="loadBookKw" :disabled="!bookSel">筛选</button>
+            <button @click="openBookGraph" :disabled="!bookSel">按书显示图谱</button>
+            <button @click="openBookReader" :disabled="!bookSel">在阅读器打开</button>
+            <span class="med-graph-center" v-if="bookKw">{{ bookKw.total }} 个关键词</span>
+          </div>
+          <div class="med-books-body">
+            <div v-if="!bookSel" class="med-hint">选择一本书，查看它在索引里命中的全部关键词（书内概念 / 书中术语，按出现次数排序）；也可以按书生成概念共现图谱，或在静读阅读器里打开原书。</div>
+            <div v-else-if="bookKwBusy" class="med-hint">正在统计关键词…</div>
+            <div v-else-if="!bookKw || !bookKw.items.length" class="med-hint">这本书还没有关键词命中（未索引完成，或内容里没有已收录概念/术语）。</div>
+            <div v-else class="med-kw-grid">
+              <button v-for="k in bookKw.items" :key="k.id" class="med-kw-chip" :title="k.type + (k.category ? ' · ' + k.category : '') + ' · 出现 ' + k.tf + ' 次 / ' + k.chunks + ' 段'" @click="openConcept(k.id)">
+                <span>{{ k.name }}</span><em>{{ k.tf }}</em>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div v-show="tab === 'mine'" class="med-mine">
@@ -1602,6 +1682,18 @@ onBeforeUnmount(() => {
 }
 .med-siblings button.on::before { color: var(--accent); }
 .med-graph-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.med-books-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.med-books-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
+.med-book-select { max-width: 360px; min-width: 200px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 8px; padding: 6px 8px; font-size: 12px; }
+.med-books-bar button { border: 1px solid var(--border); background: var(--panel-2); color: var(--text-2); border-radius: 8px; padding: 6px 11px; font-size: 11.5px; cursor: pointer; }
+.med-books-bar button:hover { border-color: var(--accent); color: var(--accent); }
+.med-books-bar button:disabled { opacity: .45; cursor: default; }
+.med-books-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px 22px; }
+.med-kw-grid { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; }
+.med-kw-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; transition: border-color .15s, transform .15s; }
+.med-kw-chip em { font-style: normal; font-size: 10.5px; color: var(--text-3); background: var(--panel-3); border-radius: 999px; padding: 0 6px; }
+.med-kw-chip:hover { border-color: var(--accent); transform: translateY(-1px); }
+.med-kw-chip:hover em { color: var(--accent); }
 .med-graph-bar { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 11px; color: var(--text-3); }
 .med-graph-bar .med-mini-input { width: 240px; }
 .med-graph-meta { display: flex; align-items: center; gap: 14px; padding: 7px 16px 6px; font-size: 11px; color: var(--text-3); border-bottom: 1px solid var(--border); flex-wrap: wrap; }

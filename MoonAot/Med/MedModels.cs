@@ -375,6 +375,8 @@ public class MedDocTemplateContent
 [JsonSerializable(typeof(MedQueryDto))]
 [JsonSerializable(typeof(List<MedQueryDto>))]
 [JsonSerializable(typeof(MedGraphDto))]
+[JsonSerializable(typeof(MedBookKeywordsDto))]
+[JsonSerializable(typeof(MedBookKeywordDto))]
 [JsonSerializable(typeof(MedImportReportDto))]
 [JsonSerializable(typeof(MedRelink.Result))]
 [JsonSerializable(typeof(MedMineReportDto))]
