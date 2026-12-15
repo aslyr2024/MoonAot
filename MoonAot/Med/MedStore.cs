@@ -18,7 +18,7 @@ public static class MedStore
 
     public const string FavoriteTagId = "med-favorite";
     /// <summary>医学助手版本，随应用版本一起发布；显示在页面标题与使用说明中。</summary>
-    public const string MedVersion = "1.3.13";
+    public const string MedVersion = "1.3.14";
 
     /// <summary>内置数据源默认位置（机器相关）；状态接口会返回是否存在，前端据此决定“一键导入”是否可用。</summary>
     public static readonly (string Path, string Volume)[] DefaultBookSources =
@@ -531,7 +531,7 @@ INSERT OR REPLACE INTO med_templates(id,kind,name,schema_json,content_json,pinne
                 ? File.ReadAllText(file)
                 : "<p>章节 HTML 缺失，请在「添加数据源」里重新导入这本 JSON 图书。</p>";
         }
-        else if (book != null && book.Type == "markdown")
+        else if (book != null && (book.Type == "markdown" || book.Type == "pdf"))
         {
             using var cn = db.Open();
             using var cmd = Cmd(cn, "SELECT text,p_start FROM med_chunks WHERE chapter_id=$c ORDER BY ord;");
@@ -540,7 +540,7 @@ INSERT OR REPLACE INTO med_templates(id,kind,name,schema_json,content_json,pinne
             using var r = cmd.ExecuteReader();
             while (r.Read())
                 sb.Append("<p data-p=\"").Append(r.GetInt32(1)).Append("\">")
-                  .Append(MedText.EscapeHtml(r.GetString(0))).Append("</p>");
+                  .Append(MedText.EscapeHtml(r.GetString(0)).Replace("\n", "<br>")).Append("</p>");
             view.Html = sb.ToString().Length > 0 ? sb.ToString() : "<p>（本章没有可显示的正文）</p>";
         }
 

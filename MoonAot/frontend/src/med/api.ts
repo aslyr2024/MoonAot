@@ -118,6 +118,10 @@ export const med = {
     apiPost<MedReport>(`/medapi/import/book${wait ? '?wait=1' : ''}`, { path, volume, wait: wait ? '1' : '0' }),
   importMarkdown: (path: string, wait = false) =>
     apiPost<MedReport>(`/medapi/import/markdown${wait ? '?wait=1' : ''}`, { path, wait: wait ? '1' : '0' }),
+  importPdf: (path: string, volume = '', wait = false) =>
+    apiPost<MedReport>(`/medapi/import/pdf${wait ? '?wait=1' : ''}`, { path, volume, wait: wait ? '1' : '0' }),
+  importPdfDir: (path: string, volume = '') =>
+    apiPost<MedReport>('/medapi/import/pdfdir', { path, volume }),
   importClinical: (path = '') => apiPost<MedReport>('/medapi/import/clinical', { path, snapshot: '1' }),
   importJsonBook: (path: string, wait = false) =>
     apiPost<MedReport>(`/medapi/import/jsonbook${wait ? '?wait=1' : ''}`, { path, wait: wait ? '1' : '0' }),

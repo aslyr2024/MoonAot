@@ -50,7 +50,7 @@ const showNote = ref(false)
 const showTemplate = ref(false)
 const importPath = ref('')
 const importVolume = ref('')
-const importKind = ref<'epub' | 'markdown'>('epub')
+const importKind = ref<'epub' | 'markdown' | 'pdf' | 'pdfdir'>('epub')
 const jsonBookPath = ref('')
 const clinicalPath = ref('')
 const leaflet = ref<Record<string, string>>({ name: '', brand: '', spec: '', indication: '', dosage: '', contraindication: '', adverse: '', interaction: '', storage: '' })
@@ -635,26 +635,29 @@ function templateBody(t: MedTemplate | null): string {
   } catch { return t.contentJson || '' }
 }
 
-async function pollJob(id: string): Promise<MedJobLike | null> {
-  for (let i = 0; i < 600; i++) {
+async function pollJob(id: string, max = 600, gap = 400): Promise<MedJobLike | null> {
+  for (let i = 0; i < max; i++) {
     const j = await med.job(id)
     busy.value = j.message || '索引中'
     if (!j.running) return j
-    await sleep(400)
+    await sleep(gap)
   }
   return null
 }
 interface MedJobLike { report?: MedReport; message: string; running: boolean }
 
-async function importOne(path: string, volume: string, kind: 'epub' | 'markdown' = 'epub') {
+async function importOne(path: string, volume: string, kind: 'epub' | 'markdown' | 'pdf' = 'epub') {
   try {
     busy.value = '启动导入 ' + path.split(/[\\/]/).pop()
-    const r = kind === 'markdown' ? await med.importMarkdown(path, false) : await med.importBook(path, volume, false)
+    const r = kind === 'markdown' ? await med.importMarkdown(path, false)
+      : kind === 'pdf' ? await med.importPdf(path, volume, false)
+      : await med.importBook(path, volume, false)
     if (r.error) { toast(r.error); return }
     const j = await pollJob(r.jobId)
     report.value = j?.report || r
     await loadAll()
-    toast(`完成：${report.value?.chapters || 0} 章 / ${report.value?.chunks || 0} 段 / ${report.value?.elapsedMs || 0}ms`)
+    if (report.value?.ok === false) toast('已跳过：' + (report.value?.error || '解析失败（可能为扫描版 PDF）'), 'warning')
+    else toast(`完成：${report.value?.chapters || 0} 章 / ${report.value?.chunks || 0} 段 / ${report.value?.elapsedMs || 0}ms`)
   } catch (e: any) { toast(e?.message || '导入失败') }
   finally { busy.value = '' }
 }
@@ -680,7 +683,7 @@ async function importClinical() {
   finally { busy.value = '' }
 }
 async function pickFile() {
-  const p = await host.pickFile('any', '选择要加入医学助手的 EPUB / Markdown')
+  const p = await host.pickFile('any', '选择要加入医学助手的 EPUB / PDF / Markdown')
   if (p) importPath.value = p
 }
 
@@ -782,8 +785,28 @@ async function deleteQuery(item: MedQuery) {
   toast('检索式已删除')
 }
 async function importCustom() {
-  if (!importPath.value.trim()) { toast('请输入或选择文件路径'); return }
+  if (!importPath.value.trim()) { toast('请输入或选择文件/文件夹路径'); return }
+  if (importKind.value === 'pdfdir') { await importPdfFolder(importPath.value.trim()); return }
   await importOne(importPath.value.trim(), importVolume.value, importKind.value)
+}
+async function pickPdfFolder() {
+  const p = await host.pickFolder('选择包含 PDF 书籍的文件夹')
+  if (p) { importPath.value = p; importKind.value = 'pdfdir' }
+}
+async function importPdfFolder(path: string) {
+  try {
+    busy.value = 'PDF 批量索引准备中…'
+    const r = await med.importPdfDir(path, importVolume.value)
+    if (r.error) { toast(r.error); return }
+    const j = await pollJob(r.jobId, 5400, 1200)
+    report.value = j?.report || r
+    await loadAll()
+    const rp = report.value
+    const skipped = (rp?.messages || []).filter(m => m.includes('跳过 ')).length
+    if (rp?.ok === false) toast(rp.error || 'PDF 全部被跳过（扫描版/文本层不可用）', 'warning')
+    else toast(`PDF 批量完成：成功 ${rp?.books || 0} 本${skipped ? `，跳过 ${skipped} 本` : ''} · ${rp?.chapters || 0} 页 / ${rp?.chunks || 0} 段`)
+  } catch (e: any) { toast(e?.message || 'PDF 批量导入失败') }
+  finally { busy.value = '' }
 }
 async function importLeaflet() {
   if (!leaflet.value.name.trim()) { toast('请填写药品名称'); return }
@@ -1271,14 +1294,16 @@ onBeforeUnmount(() => {
               <button class="med-primary" @click="importClinical">导入</button>
             </div>
 
-            <h4>添加书籍 / Markdown</h4>
-            <input v-model="importPath" class="med-mini-input wide" placeholder="EPUB 或 Markdown 绝对路径" />
+            <h4>添加书籍 / PDF / Markdown</h4>
+            <input v-model="importPath" class="med-mini-input wide" placeholder="EPUB / PDF / Markdown 文件路径，或 PDF 文件夹路径" />
             <div class="med-row">
-              <button @click="pickFile">浏览…</button>
-              <select v-model="importKind"><option value="epub">EPUB</option><option value="markdown">Markdown</option></select>
+              <button @click="pickFile">浏览文件…</button>
+              <button @click="pickPdfFolder">选 PDF 文件夹…</button>
+              <select v-model="importKind"><option value="epub">EPUB</option><option value="markdown">Markdown</option><option value="pdf">PDF（非扫描）</option><option value="pdfdir">PDF 文件夹（批量）</option></select>
               <input v-model="importVolume" class="med-mini-input" placeholder="卷次（可选）" />
               <button class="med-primary" @click="importCustom">导入</button>
             </div>
+            <p class="med-hint">PDF 用内置解析器抽取文字：每页 = 一节，自动跳过扫描版或文本层乱码的 PDF；索引后可像 EPUB 一样检索、概念对齐、图谱与精读。选「PDF 文件夹（批量）」会递归扫描目录下全部 .pdf，逐本索引并把结果列在下方。</p>
 
             <h4>OCR JSON 图书（PaddleOCR-VL 格式）</h4>
             <p class="med-hint">自动把 JSON 里引用的远程图片下载到 data/medical/jsonbooks/，按页生成章节与段落索引；原始 JSON 不修改。可选单个 .json，也可选整个目录批量导入（同格式即可，以后新增图书直接放目录里再导入）。</p>
@@ -1296,7 +1321,7 @@ onBeforeUnmount(() => {
             </div>
             <button class="med-primary" @click="importLeaflet">加入速查</button>
             <div v-if="report?.messages?.length" class="med-report-lines">
-              <div v-for="(m, i) in report.messages.slice(-6)" :key="i">{{ m }}</div>
+              <div v-for="(m, i) in report.messages.slice(-14)" :key="i">{{ m }}</div>
             </div>
           </template>
 

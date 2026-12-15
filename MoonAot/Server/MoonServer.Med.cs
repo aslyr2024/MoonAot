@@ -30,7 +30,7 @@ public sealed partial class MoonServer
                         Version = MedStore.MedVersion,
                         NavItems = new List<string> { "全局搜索", "章节精读", "知识图谱", "收藏分类", "模板", "数据源" },
                         CardTypes = new List<string> { "disease", "symptom", "drug", "lab", "procedure", "guideline", "document", "template", "leaflet", "yibao_drug", "yibao_herb", "yibao_icd" },
-                        SourceKinds = new List<string> { "epub", "markdown", "clinical-json", "drug-leaflet" },
+                        SourceKinds = new List<string> { "epub", "pdf", "markdown", "clinical-json", "drug-leaflet" },
                         QuickActions = new List<string> { "添加书籍", "导入临床数据", "药品说明书", "保存检索模板", "新建注释", "重建索引" },
                     })); return;
                 case "books":
@@ -323,17 +323,25 @@ public sealed partial class MoonServer
         {
             case "book":
             case "markdown":
+            case "pdf":
                 {
                     if (path.Length == 0 || !File.Exists(path))
                     { SendJsonString(ctx, 400, MedJson.S(new MedImportReportDto { Ok = false, Error = "文件不存在: " + path })); return; }
                     var volume = S("volume");
                     if (volume.Length == 0) volume = GuessVolume(Path.GetFileNameWithoutExtension(path));
-                    var report = MedImport.StartBook(path, volume, kind == "markdown" ? "markdown" : "epub");
+                    var report = MedImport.StartBook(path, volume, kind == "markdown" ? "markdown" : kind == "pdf" ? "pdf" : "epub");
                     if (QueryBool(query, "wait") || S("wait") is "1" or "true")
                     {
                         var job = MedImport.Wait(report.JobId);
                         if (job?.Report != null) report = job.Report;
                     }
+                    SendJsonString(ctx, 200, MedJson.S(report)); return;
+                }
+            case "pdfdir":
+                {
+                    if (path.Length == 0 || !Directory.Exists(path))
+                    { SendJsonString(ctx, 400, MedJson.S(new MedImportReportDto { Ok = false, Error = "目录不存在: " + path })); return; }
+                    var report = MedImport.StartPdfFolder(path, S("volume"));
                     SendJsonString(ctx, 200, MedJson.S(report)); return;
                 }
             case "jsonbook":

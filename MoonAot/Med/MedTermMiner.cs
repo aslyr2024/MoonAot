@@ -175,7 +175,7 @@ INSERT OR IGNORE INTO med_concepts(id,type,name,name_norm,pinyin,initials,catego
                 foreach (Match m in CnRun.Matches(text))
                 {
                     var s = m.Value;
-                    for (int n = 2; n <= 5; n++)
+                    for (int n = 3; n <= 5; n++)   // 3–5 字（更长窗口会产生大段滑动碎片，反而更脏）
                     {
                         for (int i = 0; i + n <= s.Length; i++)
                         {
@@ -195,20 +195,31 @@ INSERT OR IGNORE INTO med_concepts(id,type,name,name_norm,pinyin,initials,catego
                 .Where(kv => kv.Key.Length >= 3 && kv.Value.Df >= minDf && kv.Value.Df <= dfCeiling &&
                              kv.Value.Tf >= Math.Max(5, minDf * 2))
                 .Where(kv => !norms.Contains(MedText.NormalizeTitle(kv.Key)))
-                .OrderByDescending(kv => kv.Value.Tf * Math.Log(1 + kv.Value.Df) + kv.Key.Length * kv.Key.Length * 4)
-                .Select(kv => (Word: kv.Key, kv.Value.Tf, kv.Value.Df))
+                .Select(kv => (Word: kv.Key, kv.Value.Tf, kv.Value.Df,
+                               Score: kv.Value.Tf * Math.Log(1 + kv.Value.Df) + kv.Key.Length * kv.Key.Length * 4))
                 .ToList();
 
-            // 子串抑制：更长的词频接近时丢掉短碎片（如「肌梗」保留「心肌梗死」）
+            // 子串抑制：先按长度降序挑（长词优先入选），被更长且频次接近的候选包含的短碎片直接丢弃
+            // （如「注意事项」入选后「注意事」「意事项」被覆盖；「糖皮质激素」入选后「质激素」「皮质激」被覆盖）。
             var chosen = new List<(string Word, int Tf, int Df)>();
-            foreach (var c in candidates)
+            var shadow = new Dictionary<string, int>(StringComparer.Ordinal);  // 已被更长词覆盖的子串 -> 覆盖词的最大 Tf
+            int maxChosen = Math.Max(top * 4, 200);
+            foreach (var c in candidates.OrderByDescending(x => x.Word.Length).ThenByDescending(x => x.Score))
             {
-                bool shadowed = chosen.Any(x => x.Word.Length > c.Word.Length &&
-                    x.Word.Contains(c.Word, StringComparison.Ordinal) && x.Tf >= c.Tf * 0.6);
-                if (shadowed) continue;
-                chosen.Add(c);
-                if (chosen.Count >= top) break;
+                if (chosen.Count >= maxChosen) break;
+                if (shadow.TryGetValue(c.Word, out var stf) && stf >= c.Tf * 0.6) continue;
+                chosen.Add((c.Word, c.Tf, c.Df));
+                // 把它全部长度 >= 3 的子串登记为「被覆盖」，后续碎片 O(1) 判定
+                for (int len = 3; len < c.Word.Length; len++)
+                    for (int i = 0; i + len <= c.Word.Length; i++)
+                    {
+                        var sub = c.Word.Substring(i, len);
+                        if (!shadow.TryGetValue(sub, out var cur) || cur < c.Tf) shadow[sub] = c.Tf;
+                    }
             }
+            // 最终按「频次 × 覆盖度 + 长度加权」取前 top 个
+            chosen = chosen.OrderByDescending(x => x.Tf * Math.Log(1 + x.Df) + x.Word.Length * x.Word.Length * 4)
+                .Take(top).ToList();
 
             using var cn2 = MedDatabase.Instance.Open();
             using var tx = cn2.BeginTransaction();

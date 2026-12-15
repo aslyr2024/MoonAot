@@ -58,6 +58,80 @@ public static class MedImport
     }
 
     /// <summary>目录批量导入同格式 OCR JSON：一个总 job，逐本完成图片本地化 + 建索引。</summary>
+    /// <summary>批量导入文件夹内全部 PDF（递归）：自动跳过扫描版/乱码 PDF，逐本跑完整索引 + 概念对齐 + 双链。</summary>
+    public static MedImportReportDto StartPdfFolder(string path, string volume = "")
+    {
+        var paths = new List<string>();
+        if (Directory.Exists(path))
+            paths = Directory.GetFiles(path, "*.pdf", SearchOption.AllDirectories)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
+        else if (File.Exists(path) && path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            paths.Add(path);
+
+        var report = new MedImportReportDto { Kind = "pdf-folder" };
+        if (paths.Count == 0) { report.Ok = false; report.Error = "目录中没有找到 PDF: " + path; return report; }
+        var job = new MedJobDto
+        {
+            Id = MedEpub.NewId("j"), Kind = "pdf-folder", Running = true, Total = 100,
+            StartedAt = DateTimeOffset.Now.ToUnixTimeMilliseconds(),
+            Message = "准备导入 " + paths.Count + " 个 PDF",
+        };
+        Jobs[job.Id] = job;
+        report.Ok = true;
+        report.JobId = job.Id;
+        report.Messages.Add("待导入 " + paths.Count + " 个 PDF：" + string.Join(" / ", paths.Take(4).Select(Path.GetFileName)) + (paths.Count > 4 ? " …" : ""));
+
+        _ = Task.Run(() =>
+        {
+            var sw = Stopwatch.StartNew();
+            var agg = new MedImportReportDto { Ok = true, Kind = "pdf-folder", JobId = job.Id };
+            int i = 0, skipped = 0;
+            var db = MedDatabase.Instance;
+            foreach (var p in paths)
+            {
+                i++;
+                job.Message = $"({i}/{paths.Count}) {Path.GetFileName(p)}";
+                try
+                {
+                    var r = RunBook(p, volume.Length > 0 ? volume : GuessVolumeFromName(Path.GetFileName(p)), "pdf", job);
+                    if (r.Ok)
+                    {
+                        agg.Books += r.Books; agg.Chapters += r.Chapters; agg.Chunks += r.Chunks;
+                        agg.Chars += r.Chars; agg.Images += r.Images; agg.Hits += r.Hits;
+                        agg.Links = r.Links; agg.AnchorTotal += r.AnchorTotal; agg.AnchorResolved += r.AnchorResolved;
+                        agg.Messages.Add($"{Path.GetFileName(p)}：{r.Chapters} 页 / {r.Chunks} 段 / {r.Hits} 命中 / {r.ElapsedMs}ms");
+                        agg.Messages.AddRange(r.Messages.Take(3));
+                    }
+                    else
+                    {
+                        skipped++;
+                        agg.Messages.Add($"跳过 {Path.GetFileName(p)}：{r.Error}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    skipped++;
+                    agg.Messages.Add($"跳过 {Path.GetFileName(p)}：{ex.Message}");
+                    Log.Warn("[med] PDF 批量导入失败 " + p + "：" + ex.Message);
+                }
+            }
+            job.Done = 100;
+            agg.Ok = agg.Books > 0;
+            agg.Error = agg.Books > 0 ? null : "全部 PDF 都被跳过（扫描版或文本层不可用）";
+            agg.ElapsedMs = sw.ElapsedMilliseconds;
+            agg.DbBytes = db.DbBytes;
+            agg.Messages.Add($"合计：成功 {agg.Books} 本，跳过 {skipped} 本，{agg.Chapters} 页 / {agg.Chunks} 段，{agg.ElapsedMs}ms");
+            job.Report = agg;
+            job.Message = $"完成：成功 {agg.Books} 本，跳过 {skipped} 本";
+            job.Running = false;
+            job.FinishedAt = DateTimeOffset.Now.ToUnixTimeMilliseconds();
+            MedConcepts.Invalidate();
+            MedSearch.Invalidate();
+            Log.Info($"[med] PDF 批量导入完成：成功 {agg.Books} 本，跳过 {skipped} 本，{agg.Chapters} 页 / {agg.Chunks} 段，{agg.ElapsedMs}ms");
+        });
+        return report;
+    }
+
     public static MedImportReportDto StartJsonBookBatch(string path, string volume = "")
     {
         var paths = new List<string>();
@@ -181,19 +255,52 @@ public static class MedImport
         }
 
         MedBookDraft draft;
-        if (type == "markdown") draft = ParseMarkdown(path, volume);
-        else if (type == "jsonbook") draft = MedJsonBook.Parse(path, bookId, (d, t, m) =>
+        try
         {
-            job.Done = Math.Min(70, (int)(d * 70.0 / Math.Max(1, t)));
-            job.Total = 100;
-            job.Message = m;
-        });
-        else draft = MedEpub.Parse(path, volume, (d, t, m) =>
+            if (type == "markdown") draft = ParseMarkdown(path, volume);
+            else if (type == "jsonbook") draft = MedJsonBook.Parse(path, bookId, (d, t, m) =>
+            {
+                job.Done = Math.Min(70, (int)(d * 70.0 / Math.Max(1, t)));
+                job.Total = 100;
+                job.Message = m;
+            });
+            else if (type == "pdf") draft = MedPdf.Parse(path, volume, (d, t, m) =>
+            {
+                job.Done = Math.Min(70, (int)(d * 70.0 / Math.Max(1, t)));
+                job.Total = 100;
+                job.Message = m;
+            });
+            else draft = MedEpub.Parse(path, volume, (d, t, m) =>
+            {
+                job.Done = (int)(d * 70.0 / Math.Max(1, t));
+                job.Total = 100;
+                job.Message = m;
+            });
+        }
+        catch (Exception ex)
         {
-            job.Done = (int)(d * 70.0 / Math.Max(1, t));
-            job.Total = 100;
-            job.Message = m;
-        });
+            // 解析失败：PDF 扫描版 / 文本层乱码等。标记这本书失败并返回原因，批量导入据此跳过不中断
+            try
+            {
+                lock (db.SyncRoot)
+                {
+                    using var cn = db.Open();
+                    using var up = Cmd(cn, "UPDATE med_books SET status='error',error=$e,indexed_at=$now WHERE id=$i;");
+                    P(up, "$e", ex.Message.Length > 400 ? ex.Message[..400] : ex.Message);
+                    P(up, "$now", DateTimeOffset.Now.ToUnixTimeMilliseconds());
+                    P(up, "$i", bookId);
+                    up.ExecuteNonQuery();
+                }
+            }
+            catch { }
+            report.Ok = false;
+            report.Error = ex.Message;
+            report.Messages.Add("已跳过：" + ex.Message);
+            report.ElapsedMs = sw.ElapsedMilliseconds;
+            job.Message = "跳过：" + Path.GetFileName(path);
+            Log.Warn($"[med] 跳过 {Path.GetFileName(path)}：{ex.Message}");
+            return report;
+        }
         report.Messages.AddRange(draft.Messages);
         job.Message = "写入索引（" + draft.Chunks.Count + " 段）";
         job.Done = 72;
