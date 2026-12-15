@@ -73,9 +73,54 @@ export const PALETTES: Record<AppTheme, Palette> = {
     shadow: '0 18px 55px rgba(0,0,0,0.5)', danger: '#ff6b81', success: '#3ddc97', warning: '#ffc857',
     coverBg: '#2b1e15',
   },
+  ocean: {
+    name: 'ocean', label: '深海蓝', dark: true,
+    bg: '#050f1a', bgSoft: '#081826', panel: '#0c2233', panel2: '#102c42', panel3: '#163a55',
+    border: 'rgba(120,220,255,0.09)', borderStrong: 'rgba(120,220,255,0.20)',
+    text: '#e6f4ff', text2: '#a6c6dd', text3: '#67879f',
+    accent: '#38bdf8', accent2: '#7dd3fc', accentSoft: 'rgba(56,189,248,0.14)', accentRing: 'rgba(56,189,248,0.32)',
+    shadow: '0 18px 55px rgba(0,0,0,0.55)', danger: '#ff6b81', success: '#34d399', warning: '#fbbf24',
+    coverBg: '#102c42',
+  },
+  ember: {
+    name: 'ember', label: '余烬红', dark: true,
+    bg: '#120908', bgSoft: '#1a0d0b', panel: '#211310', panel2: '#2b1a15', panel3: '#38221b',
+    border: 'rgba(255,180,150,0.09)', borderStrong: 'rgba(255,180,150,0.20)',
+    text: '#fdeee8', text2: '#d9b6a9', text3: '#99796c',
+    accent: '#f97316', accent2: '#fb923c', accentSoft: 'rgba(249,115,22,0.15)', accentRing: 'rgba(249,115,22,0.32)',
+    shadow: '0 18px 55px rgba(0,0,0,0.55)', danger: '#ff5c6c', success: '#3ddc97', warning: '#fbbf24',
+    coverBg: '#2b1a15',
+  },
+  sakura: {
+    name: 'sakura', label: '樱花粉', dark: false,
+    bg: '#fdf2f6', bgSoft: '#fff7fa', panel: '#ffffff', panel2: '#fbeef3', panel3: '#f5e0e9',
+    border: 'rgba(180,60,110,0.10)', borderStrong: 'rgba(180,60,110,0.20)',
+    text: '#3a1226', text2: '#7a4258', text3: '#b07f93',
+    accent: '#e0559a', accent2: '#c73f83', accentSoft: 'rgba(224,85,154,0.10)', accentRing: 'rgba(224,85,154,0.24)',
+    shadow: '0 18px 45px rgba(180,60,110,0.16)', danger: '#e11d48', success: '#0f9d69', warning: '#c27c0e',
+    coverBg: '#f5e0e9',
+  },
+  nord: {
+    name: 'nord', label: '极光灰蓝', dark: false,
+    bg: '#eceff4', bgSoft: '#f3f5f9', panel: '#ffffff', panel2: '#e9edf4', panel3: '#dde3ee',
+    border: 'rgba(46,52,64,0.10)', borderStrong: 'rgba(46,52,64,0.20)',
+    text: '#2e3440', text2: '#4c566a', text3: '#7b88a1',
+    accent: '#5e81ac', accent2: '#4c6b94', accentSoft: 'rgba(94,129,172,0.12)', accentRing: 'rgba(94,129,172,0.26)',
+    shadow: '0 18px 45px rgba(46,52,64,0.14)', danger: '#bf616a', success: '#5a9e6c', warning: '#c47a3a',
+    coverBg: '#dde3ee',
+  },
+  coffee: {
+    name: 'coffee', label: '拿铁棕', dark: false,
+    bg: '#f3ede4', bgSoft: '#f8f3ec', panel: '#fffdf9', panel2: '#f0e8dc', panel3: '#e5d9c8',
+    border: 'rgba(90,62,40,0.10)', borderStrong: 'rgba(90,62,40,0.20)',
+    text: '#2d2218', text2: '#5f4c3a', text3: '#93806c',
+    accent: '#b5713c', accent2: '#9a5c2c', accentSoft: 'rgba(181,113,60,0.12)', accentRing: 'rgba(181,113,60,0.26)',
+    shadow: '0 18px 45px rgba(90,62,40,0.16)', danger: '#c0392b', success: '#2e8b57', warning: '#b7791f',
+    coverBg: '#e5d9c8',
+  },
 }
 
-export const themeNames: AppTheme[] = ['dark', 'light', 'forest', 'violet', 'warm']
+export const themeNames: AppTheme[] = ['dark', 'light', 'forest', 'violet', 'warm', 'ocean', 'ember', 'sakura', 'nord', 'coffee']
 
 export const themeName = ref<AppTheme>('dark')
 export const palette = computed<Palette>(() => PALETTES[themeName.value] ?? PALETTES.dark)

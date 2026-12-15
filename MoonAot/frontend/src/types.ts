@@ -1,4 +1,4 @@
-export type AppTheme = 'dark' | 'light' | 'forest' | 'violet' | 'warm'
+export type AppTheme = 'dark' | 'light' | 'forest' | 'violet' | 'warm' | 'ocean' | 'ember' | 'sakura' | 'nord' | 'coffee'
 
 export interface MediaSettings {
   imageSlideSeconds: number

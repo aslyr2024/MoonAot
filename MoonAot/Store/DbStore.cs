@@ -182,6 +182,8 @@ public sealed class DbStore
         A("$favorite", SqliteType.Integer);
         A("$reading_seconds", SqliteType.Integer);
         A("$finished_at", SqliteType.Integer);
+        A("$title_initials", SqliteType.Text);
+        A("$author_initials", SqliteType.Text);
     }
 
     private static void Set(SqliteCommand c, string name, object? value)

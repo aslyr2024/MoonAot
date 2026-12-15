@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.3.12
+
+- 修复**媒体库浏览 EPUB 不能用内置阅读器打开**：v1.3.9 给 `books` 表的 INSERT 加了 `title_initials/author_initials`，但 `EnsureBookParams` 漏声明对应参数，任何新书导入都会抛 `A SqliteParameter with ParameterName '$title_initials' is not contained…` → 导入失败 → 媒体库点 EPUB 走 `openTarget → ImportFile` 拿不到书，不打开。补上参数声明；隔离库实测 EPUB / FB2 导入成功、重复导入不重复。
+- 主题 5 套 → **10 套**：新增 深海蓝 ocean、余烬红 ember、樱花粉 sakura、极光灰蓝 nord、拿铁棕 coffee（设置页卡片与侧栏圆点自动出现）；后端 `appTheme` 白名单同步放行；新增 **Ctrl+Shift+T** 循环切换主题。
+- 界面细节：主题切换平滑过渡（0.35s）；主题卡片 hover 抬升 + 阴影、选中渐变底色；侧栏 10 个主题圆点自动换行并加光晕；全局键盘焦点环 `:focus-visible`。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.12。
+
 ## v1.3.11
 
 - 修复书架「切到其他标签再返回」时**久不显示且滚动位置丢失**（keep-alive 回归）：

@@ -233,7 +233,7 @@ onBeforeUnmount(() => {
       <n-tab-pane name="appearance" tab="外观">
         <div class="page-scroll settings-scroll">
           <section class="panel settings-panel">
-            <div class="panel-head"><h2><palette :size="15" />界面主题</h2><span>5 套主题，立即生效</span></div>
+            <div class="panel-head"><h2><palette :size="15" />界面主题</h2><span>{{ themeNames.length }} 套主题，立即生效</span></div>
             <div class="theme-cards">
               <button
                 v-for="t in themeNames"

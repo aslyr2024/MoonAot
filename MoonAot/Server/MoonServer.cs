@@ -890,7 +890,7 @@ public sealed partial class MoonServer
         DbStore.Instance.UpdateAppSettings(s =>
         {
             var theme = GetString(root, "appTheme");
-            if (theme is "dark" or "light" or "forest" or "violet" or "warm") s.AppTheme = theme;
+            if (theme is "dark" or "light" or "forest" or "violet" or "warm" or "ocean" or "ember" or "sakura" or "nord" or "coffee") s.AppTheme = theme;
             var sort = GetString(root, "sortMode");
             if (sort is "added" or "recent" or "title" or "author" or "size" or "format") s.SortMode = sort;
             if (root.TryGetProperty("sortDesc", out var sd) && sd.ValueKind is JsonValueKind.True or JsonValueKind.False) s.SortDesc = sd.GetBoolean();
@@ -1002,7 +1002,7 @@ public sealed partial class MoonServer
 #pragma warning restore IL3000
         return new AppInfoDto
         {
-            Version = "1.3.11",
+            Version = "1.3.12",
             DataDir = DbStore.Instance.DataDir,
             BaseUrl = BaseUrl,
             BookCount = DbStore.Instance.Count,
