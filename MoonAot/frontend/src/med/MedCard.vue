@@ -41,9 +41,9 @@ const fields = computed(() => {
   } catch { return [] }
 })
 
-function short(v: string) { return v.length > 180 ? v.slice(0, 180) + '…' : v }
-function linked(v: unknown) { return linkifyHtml(short(String(v)), props.q || '', props.concept.id) }
-function linkedSummary() { return linkifyHtml(short(props.concept.summary || ''), props.q || '', props.concept.id) }
+// 字段值与概要完整显示（模板/说明书等长正文不再截断为 180 字 + '…'）；概念词仍自动链接
+function linked(v: unknown) { return linkifyHtml(String(v), props.q || '', props.concept.id) }
+function linkedSummary() { return linkifyHtml(props.concept.summary || '', props.q || '', props.concept.id) }
 
 function onCardClick(e: MouseEvent) {
   // 字段里的概念链接优先：点「梅毒」跳梅毒词条，而不是重新打开当前卡片

@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.3.21
+
+- 修复医学助手**模板概念卡「正文」被截成 180 字 + `…`**（v1.3.20 只修了模板库列表；这里才是概念卡正文）：
+  - 根因：`frontend/src/med/MedCard.vue` 的 `short(v)` 对超过 180 字的字段值/概要截断并加 `'…'`；模板在库里是 `type='template'` 的概念（706 条，其中 182 条正文 >500 字），其 `data_json.content` 作为「正文」字段渲染在卡片里 → 一律 180 字 + `…`（实测「入院记录模板」字段正文 len=181、末尾 `…`）。
+  - 修复：`MedCard.vue` 去掉 `short()` 截断，`linked()` / `linkedSummary()` 直接完整渲染并 linkify 概念词；`.med-field-v` 原有 `white-space: pre-wrap; word-break: break-word`，换行保持。
+  - 实测（headless Edge）：搜索「入院记录」→ 模板卡「正文」字段 len=1271、末尾“医师签名：____________”完整、无 `…`；模板库列表保持完整。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.21。
+
 ## v1.3.20
 
 - 修复医学助手「**模板正文显示不全，末尾都显示 ...**」：内置模板库 / 我的模板列表里的模板正文摘要原先是 `templateBody(t).slice(0, 70 / 90)` 再加 `.med-mine-row em { white-space: nowrap; text-overflow: ellipsis }`，只显示一行并带省略号（实测 90 字被截、`clientWidth 277 < scrollWidth 558`）。
