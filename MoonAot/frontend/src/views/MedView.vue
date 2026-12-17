@@ -1251,8 +1251,8 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="!myTemplates.length" class="med-hint">还没有自己的模板。可从内置模板库另存，或新建笔记/文书模板。</div>
               <div class="med-mine-grid">
-                <div v-for="t in myTemplates.slice(mineStart, mineEnd)" :key="t.id" class="med-mine-row" @click="openTemplate(t)">
-                  <div><strong>{{ t.name }}</strong><em>{{ t.kind }} · {{ templateBody(t).slice(0, 70) }}</em></div>
+                <div v-for="t in myTemplates.slice(mineStart, mineEnd)" :key="t.id" class="med-mine-row tpl-row" @click="openTemplate(t)">
+                  <div><strong>{{ t.name }}</strong><em>{{ t.kind }} · {{ templateBody(t) }}</em></div>
                   <span class="med-row-actions"><button @click.stop="deleteTemplate(t)">删除</button></span>
                 </div>
               </div>
@@ -1556,8 +1556,8 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="buildingBuiltin" class="med-hint">正在读取…</div>
           <div class="med-mine-grid">
-            <button v-for="t in builtinTemplates.slice(builtinStart, builtinEnd)" :key="t.id" class="med-mine-row" @click="openTemplate(t)">
-              <div><strong>{{ t.name }}</strong><em>{{ templateBody(t).slice(0, 90) }}</em></div>
+            <button v-for="t in builtinTemplates.slice(builtinStart, builtinEnd)" :key="t.id" class="med-mine-row tpl-row" @click="openTemplate(t)">
+              <div><strong>{{ t.name }}</strong><em>{{ templateBody(t) }}</em></div>
               <span class="med-row-actions">预览</span>
             </button>
           </div>
@@ -1771,6 +1771,10 @@ onBeforeUnmount(() => {
 .med-mine-row > div { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .med-mine-row strong { font-size: 12.5px; }
 .med-mine-row em { font-style: normal; font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* 模板行：完整显示模板正文（保留换行），不再单行 ellipsis 截断 */
+.med-mine-row.tpl-row { align-items: flex-start; }
+.med-mine-row.tpl-row > div { flex: 1; }
+.med-mine-row.tpl-row em { white-space: pre-wrap; overflow: visible; text-overflow: clip; line-height: 1.7; word-break: break-word; }
 .med-row-actions { flex: none; font-size: 11px; color: var(--text-3); }
 .med-row-actions button { border: none; background: none; color: var(--danger); cursor: pointer; font-size: 11px; }
 .med-stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 18px; }

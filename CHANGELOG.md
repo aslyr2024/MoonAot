@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.3.20
+
+- 修复医学助手「**模板正文显示不全，末尾都显示 ...**」：内置模板库 / 我的模板列表里的模板正文摘要原先是 `templateBody(t).slice(0, 70 / 90)` 再加 `.med-mine-row em { white-space: nowrap; text-overflow: ellipsis }`，只显示一行并带省略号（实测 90 字被截、`clientWidth 277 < scrollWidth 558`）。
+  - 模板行（`.med-mine-row.tpl-row`）去掉 `slice` 完整显示模板正文，`white-space: pre-wrap` 保留模板原有换行，`text-overflow: clip; overflow: visible`，行高 `line-height:1.7`，行顶对齐（`align-items: flex-start`）；其它列表（注释/收藏/检索式）的单行摘要保持不变。
+  - 实测（headless Edge，内置模板库）：4 条正文分别完整显示 389 / 231 / 541 / 581 字、`scrollWidth == clientWidth`、样式 `pre-wrap / clip`、无省略号；预览弹窗 `.med-pre` 仍显示全文（389 字、末尾“注：本证明…”）。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.20。
+
 ## v1.3.19
 
 - 修复**窄窗口下医学助手「模板 / 说明书」弹窗左侧被主界面侧边栏遮挡**（全屏时正常）：
