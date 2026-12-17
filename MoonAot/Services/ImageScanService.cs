@@ -126,7 +126,7 @@ public static class ImageScanService
             {
                 RecurseSubdirectories = s.Recursive,
                 IgnoreInaccessible = true,
-                AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden,
+                AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden,   // 不跳仅带 System 属性的普通文件夹
                 MaxRecursionDepth = 32,
             };
             int scanned = 0;

@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.3.16
+
+- 修复媒体库 / 文件管理器**不显示某些文件夹**：`I:\图书\漫画\man35\全彩韩漫中文完结版 352部！！` 带有 Windows 的 **System 属性**（`0x14` = DIRECTORY + SYSTEM，常见于整理/同步工具误设），而 `FsService.List` 原本把「任何带 System 属性的目录」都跳过。
+  - 现在只隐藏「System + Hidden」的真正系统目录（如 `$RECYCLE.BIN`、`System Volume Information`，并保留按名排除），仅带 System 属性的普通文件夹正常显示。
+  - 同步修复递归扫描 `FsService.Scan` 与媒体库图片索引 `ImageScanService` 的 `AttributesToSkip`（不再跳过仅 System 的目录，仍跳过 Hidden / ReparsePoint）。
+  - 实测：`/api/fs/list?path=I:\图书\漫画\man35` 返回 `全彩韩漫中文完结版 352部！！`；进入可见 `全部PDF`；`I:\` 根仍不显示 `$RECYCLE.BIN` / `System Volume Information`；`/api/fs/scan?kind=all` 能扫到该目录下的 PDF。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.16。
+
 ## v1.3.15
 
 - 医学助手新增「书籍」标签页（按书看医学助手）：

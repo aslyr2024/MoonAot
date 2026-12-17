@@ -183,8 +183,9 @@ public static class FsService
                     if (isDir)
                     {
                         var name = fsi.Name;
-                        if (name == "$RECYCLE.BIN" || name == "System Volume Information") continue;
-                        if ((fsi.Attributes & FileAttributes.System) != 0) continue;
+                        if (name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) || name == "System Volume Information") continue;
+                        // 只隐藏「System + Hidden」的真正系统目录；仅带 System 属性的普通文件夹（整理/同步工具常会设置）应正常显示
+                        if ((fsi.Attributes & FileAttributes.System) != 0 && (fsi.Attributes & FileAttributes.Hidden) != 0) continue;
                         entries.Add(new FsEntry
                         {
                             Name = name, Path = fsi.FullName, IsDir = true,
@@ -282,7 +283,7 @@ public static class FsService
                 {
                     RecurseSubdirectories = true,
                     IgnoreInaccessible = true,
-                    AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.System | FileAttributes.Hidden,
+                    AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden,   // 不跳仅带 System 属性的普通文件夹
                     MaxRecursionDepth = 32,
                 };
                 foreach (var file in Directory.EnumerateFiles(full, "*", opts))
