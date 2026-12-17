@@ -1,5 +1,16 @@
 # 更新记录
 
+## v1.3.17
+
+- 修复 PDF 阅读器**设置未按保存值恢复**（缩放比例 / 单双页 / 自动翻页）：
+  - 打开 PDF 时旧的 `applyDpi` 用 1200ms 定时调用，早于 `foliate-view` 就绪，保存的 `pdfDpi`（缩放比例）从未生效（实测保存 135 dpi、打开仍是 fit-page）。改为在 `watchForView` 就绪后由 `applyAll()` 统一应用：先 `applyLayout(currentLayout)`，350ms 后 `currentDpi > 0 ? applyDpi(currentDpi) : applyZoom(currentZoom)`。
+  - `applyLayout` 只在 `book.rendition.spread` 实际变化时才 `r.open(book)`，避免重开重置 zoom / 跳回首页。
+  - 选缩放模式（全宽/实际/默认）时把 `currentDpi` 清 0（两种缩放共用 renderer 的 zoom 属性），下次打开按最后使用的缩放方式恢复；后端 `pdfDpi <= 0` 存 `0`（不能用 null：`PutConfig` 的 COALESCE 不会用 NULL 覆盖旧值），并修掉 `0` 被 clamp 成 36 的问题。
+- 修复**自动翻页提前翻页**：原 `setupAutoPageScroll` 用 `renderer` 判断 `scrollTop + clientHeight >= scrollHeight - 5`，整页适配（fit-page，`scrollHeight == clientHeight`）时恒为真，一有滚动就 800ms 后翻页。改为：找真实可滚动元素（renderer 或内部溢出容器；**无滚动空间直接忽略**），必须 `scrollTop` 真实向下前进过且到达底部 12px 内才翻页；capture 监听可收到内部滚动。
+  - 实测 135dpi 放大后：滚到 30% → nextCount 0；滚到底 → nextCount 1；无滚动空间时派发 scroll → 0。
+- 实测（headless Edge + publish --serve）：`single/default/135` 打开 → `zoom=1.875`（135/72）、`spread=none`、自动翻页勾选恢复；点「全宽 + 双页」→ 保存 `fullwidth/double/dpi=0`，重开 → `zoom=fit-width`、`spread=both`；测试后已还原原配置。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.17。
+
 ## v1.3.16
 
 - 修复媒体库 / 文件管理器**不显示某些文件夹**：`I:\图书\漫画\man35\全彩韩漫中文完结版 352部！！` 带有 Windows 的 **System 属性**（`0x14` = DIRECTORY + SYSTEM，常见于整理/同步工具误设），而 `FsService.List` 原本把「任何带 System 属性的目录」都跳过。

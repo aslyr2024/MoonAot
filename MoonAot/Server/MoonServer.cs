@@ -1003,7 +1003,7 @@ public sealed partial class MoonServer
 #pragma warning restore IL3000
         return new AppInfoDto
         {
-            Version = "1.3.16",
+            Version = "1.3.17",
             DataDir = DbStore.Instance.DataDir,
             BaseUrl = BaseUrl,
             BookCount = DbStore.Instance.Count,
@@ -1264,7 +1264,11 @@ public sealed partial class MoonServer
         if (r.TryGetProperty("pdfAutoPage", out var ap) && ap.ValueKind is JsonValueKind.True or JsonValueKind.False)
             cfg.PdfAutoPage = ap.GetBoolean();
         if (r.TryGetProperty("pdfDpi", out var dp) && dp.ValueKind == JsonValueKind.Number)
-            cfg.PdfDpi = Math.Clamp((int)dp.GetDouble(), 36, 600);
+        {
+            var dv = (int)Math.Round(dp.GetDouble());
+            // 0 = 交还给缩放模式（不能用 null：PutConfig 的 COALESCE 不会用 NULL 覆盖旧值）
+            cfg.PdfDpi = dv <= 0 ? 0 : Math.Clamp(dv, 36, 600);
+        }
         if (r.TryGetProperty("fontScale", out var fs) && fs.ValueKind == JsonValueKind.Number)
             cfg.FontScale = Math.Clamp((int)fs.GetDouble(), 50, 300);
         cfg.UpdatedAt = DateTime.Now;
