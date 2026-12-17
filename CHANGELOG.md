@@ -1,5 +1,12 @@
 # 更新记录
 
+## v1.3.18
+
+- 修复（v1.3.17 续）**PDF 放大后滚轮直接翻页 / 自动翻页“提前”**：用 Ctrl+滚轮放大后 `currentZoom` 仍是 `default`（fit-page），而滚轮拦截 `setupWheelScroll` 与 `iframe-wheel` 的 `postMessage` hook 只在 `fullwidth/real` 模式下生效 → 放大后的页面虽可滚动（实测 178dpi 时 `scrollHeight 1346 > clientHeight 900`），滚轮却没被拦截，foliate 把滚轮当成翻页手势直接翻下一页。
+  - 现在只要当前页有滚动空间（`renderer.scrollHeight > clientHeight + 2` 或宽度溢出），滚轮一律滚动内容（`stopImmediatePropagation` + `iframe-wheel` hook 里 `scrollTop += deltaY`），与缩放模式无关；滚到真正底部后自动翻页逻辑再在 800ms 后翻页。
+  - 实测（headless Edge + 真实鼠标滚轮）：放大到 zoom 2.47（sh=1346/900，可滚 446px）→ 滚轮滚一段 `scrollTop=446`、`next=0`（不翻页）；继续滚到底 → 自动翻页；无滚动空间（fit-page）时行为不变。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.18。
+
 ## v1.3.17
 
 - 修复 PDF 阅读器**设置未按保存值恢复**（缩放比例 / 单双页 / 自动翻页）：
