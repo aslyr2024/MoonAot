@@ -109,7 +109,9 @@ a { color: var(--accent); text-decoration: none; }
 
 .page-host {
   position: relative;
-  z-index: 1;
+  /* 与 .sidebar(z-index:2) 同级、DOM 在其后 → 医学助手等页面内的模态/遮罩（z-index 60/90）
+     能覆盖侧栏；之前 z-index:1 会形成更低层级，窄窗口时弹窗左侧被侧栏遮挡。 */
+  z-index: 2;
   flex: 1;
   min-height: 0;
   height: 100%;

@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.3.19
+
+- 修复**窄窗口下医学助手「模板 / 说明书」弹窗左侧被主界面侧边栏遮挡**（全屏时正常）：
+  - 根因：`styles.css` 里 `.page-host { z-index: 1 }` 形成独立 stacking context，而 `.sidebar { z-index: 2 }` 更高 → 医学助手弹窗/遮罩的 `z-index: 60 / 90` 无论多高都被限制在侧栏之下。弹窗本身是 `position: fixed` 满视口居中（模板 `min(720px, 92vw)`、说明书 `min(1180px, 94vw)`），窄窗口时左缘伸进侧栏区域（实测 900px 宽：模板 `rect.left=90`、说明书 `rect.left=27`，侧栏右边界 232；`elementFromPoint` 命中 `button.nav-item` / `aside.sidebar`）。
+  - 修复：`.page-host` 的 `z-index: 1` → `z-index: 2`（与侧栏同级且 DOM 在后 → 页面内模态/遮罩可覆盖侧栏）；其余布局、宽度、组件不改。
+  - 实测（headless Edge 900×800）：模板弹窗 `elementFromPoint` 命中 `div.med-modal-head`、说明书命中 `header.leaflet-head`，`hitInSidebar=false`。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.19。
+
 ## v1.3.18
 
 - 修复（v1.3.17 续）**PDF 放大后滚轮直接翻页 / 自动翻页“提前”**：用 Ctrl+滚轮放大后 `currentZoom` 仍是 `default`（fit-page），而滚轮拦截 `setupWheelScroll` 与 `iframe-wheel` 的 `postMessage` hook 只在 `fullwidth/real` 模式下生效 → 放大后的页面虽可滚动（实测 178dpi 时 `scrollHeight 1346 > clientHeight 900`），滚轮却没被拦截，foliate 把滚轮当成翻页手势直接翻下一页。
