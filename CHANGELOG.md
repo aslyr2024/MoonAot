@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.3.22
+
+- 修复阅读界面「设置 → 颜色 → **覆盖书籍颜色**」开启后**页面整体背景未替换、反而每个文字块/行内元素出现一块背景补丁**的问题：
+  - 根因 1：原样式在 `overrideColor` 开启时只给 `html, body` 设 `color`，却给 `div, p, h1..h6, pre, span` 逐个刷不透明的 `background-color: bg !important`，行内 `span` 与段块各糊一块背景、缝隙透出另一层底色。
+  - 根因 2：`html` 规则先写 `background-color: var(--theme-bg-color, transparent)`，紧接着 `background: var(--background-set, none)` 简写把背景色重置回透明，整页底色始终没换成主题背景色。
+  - 修复：开启覆盖时把背景色与 `background-image: none !important` 只施加在 `html, body` 整页上；内部块级/行内元素（`div/p/section/article/.../span/pre` 等）统一设为 `background-color: transparent !important; background-image: none !important`，并置尾一条 `html, body { background-color: bg !important; }` 保证最终整页底色一致；`html` 的 `background` 简写改为 `background-image: var(--background-set, none)`，不再冲掉背景色；文字颜色覆盖与主题链接色逻辑不变，关闭开关完全恢复原样。`Assets/nnreader` 下 4 个包含该逻辑的 reader bundle 已全部修补并通过 `node --check`。
+- 关于页、工具箱与医学助手版本统一更新为 1.3.22。
+
 ## v1.3.21
 
 - 修复医学助手**模板概念卡「正文」被截成 180 字 + `…`**（v1.3.20 只修了模板库列表；这里才是概念卡正文）：
